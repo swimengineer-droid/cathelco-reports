@@ -1,8 +1,16 @@
 /* Offline cache for the Cathelco report app. Bump VERSION when files change. */
-const VERSION = 'cr-v1.6.0';
+const VERSION = 'cr-v1.6.1';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'template.js', 'zip.js', 'report-core.js', 'docx-build.js', 'print-view.js',
   'app-data.js', 'app-store.js', 'app.js', 'app-steps.js', 'app-events.js', 'app-sysread.js', 'sample-holmes.json', 'logo.png', 'footer.png', 'icon-192.png', 'icon-512.png'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
+// Each file is fetched with ?v=VERSION so the web host can't hand back an old copy, then stored under its plain name.
+// If any file fails, the install fails and the phone keeps the previous complete version.
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(FILES.map(async (f) => {
+    const r = await fetch(new Request(f + (f.includes('?') ? '&' : '?') + 'v=' + VERSION, { cache: 'reload' }));
+    if (!r.ok) throw new Error('Update download failed: ' + f);
+    await c.put(new Request(f), r);
+  }))).then(() => self.skipWaiting()));
+});
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);

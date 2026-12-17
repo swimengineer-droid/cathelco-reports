@@ -97,7 +97,15 @@
     } else { nav.hidden = true; $('#title').textContent = S.view === 'settings' ? 'Settings' : 'Cathelco Service Reports'; }
     const V = window.Views;
     const fn = S.view === 'job' ? V[S.step] : V[S.view];
-    main.innerHTML = DATALISTS + fn();
+    try { main.innerHTML = DATALISTS + fn(); }
+    catch (err) {
+      console.error(err);
+      $('#backBtn').hidden = false;
+      main.innerHTML = `<div class="card"><h2>Something went wrong on this screen</h2><p>Your data is safe. Tap <b>←</b> or the button below to go back to the job list, then send Claude this message:</p>
+        <pre style="white-space:pre-wrap;font-size:12px;background:#f3f5f9;padding:8px;border-radius:8px">${esc('v' + window.APP_VERSION + ' · ' + S.view + (S.view === 'job' ? '/' + S.step : '') + '\n' + (err && err.stack || err))}</pre>
+        <button class="btn" data-act="gohome">Go to job list</button></div>`;
+      return;
+    }
     if (V.after && V.after[S.view === 'job' ? S.step : S.view]) V.after[S.view === 'job' ? S.step : S.view]();
   }
   async function openJob(id) {
@@ -115,13 +123,13 @@
   let homeCache = { jobs: [], vessels: [] };
   async function refreshHome() { homeCache.jobs = (await Store.all('jobs')).sort((a, b) => (b.updated || '').localeCompare(a.updated || '')); homeCache.vessels = await Store.all('vessels'); if (S.view === 'home') render(); }
   function viewHome() {
-    const j = homeCache.jobs;
+    const j = (homeCache.jobs || []).filter((x) => x && x.id);
     return `<div class="card"><h2>New job</h2><div class="btns">
       ${Object.entries(D.JOB_TYPES).map(([k, v]) => `<button class="btn" data-act="newjob" data-type="${k}">+ ${v.label}</button>`).join('')}</div>
       <p class="muted">Diver change, pre-docking inspection, service and survey attendances use the Inspection or RCV layout – set the attendance type on the Job page.</p></div>
-      <div class="card"><h2>Jobs (${j.length})</h2><div class="jobs">${j.length ? j.map((x) => `<div class="job"><div class="t" data-act="open" data-id="${x.id}"><b>${esc(x.vessel.name || 'Untitled')}</b> <span class="pill">${D.JOB_TYPES[x.type].label}</span><br><span class="muted">${esc(RC.formatDateRange(x.dateStart, x.dateEnd))} · ${(x.photos || []).length} photos · CA ${esc(x.cover.caRef || '–')}</span></div>
+      <div class="card"><h2>Jobs (${j.length})</h2><div class="jobs">${j.length ? j.map((x) => `<div class="job"><div class="t" data-act="open" data-id="${x.id}"><b>${esc((x.vessel || {}).name || 'Untitled')}</b> <span class="pill">${esc((D.JOB_TYPES[x.type] || {}).label || x.type || '?')}</span><br><span class="muted">${esc(RC.formatDateRange(x.dateStart, x.dateEnd))} · ${(x.photos || []).length} photos · CA ${esc((x.cover || {}).caRef || '–')}</span></div>
         <button class="btn ghost sm" data-act="open" data-id="${x.id}">Open</button><button class="btn ghost sm" data-act="dupjob" data-id="${x.id}" title="Duplicate">⧉</button><button class="btn red sm" data-act="deljob" data-id="${x.id}">✕</button></div>`).join('') : '<p class="muted">No jobs yet.</p>'}</div></div>
-      <div class="card"><h2>Vessel records (${homeCache.vessels.length})</h2>${homeCache.vessels.map((v) => `<div class="job" style="display:flex;gap:8px;align-items:center;padding:6px 0"><div style="flex:1"><b>${esc(v.name)}</b> <span class="muted">${v.imo ? 'IMO ' + esc(v.imo) : ''} · ${esc(v.customer || '')} · updated ${esc((v.updated || '').slice(0, 10))}</span></div><button class="btn red sm" data-act="delvessel" data-key="${esc(v.key)}">✕</button></div>`).join('') || '<p class="muted">Saved automatically when you generate a report.</p>'}</div>`;
+      <div class="card"><h2>Vessel records (${(homeCache.vessels || []).length})</h2>${(homeCache.vessels || []).map((v) => `<div class="job" style="display:flex;gap:8px;align-items:center;padding:6px 0"><div style="flex:1"><b>${esc(v.name)}</b> <span class="muted">${v.imo ? 'IMO ' + esc(v.imo) : ''} · ${esc(v.customer || '')} · updated ${esc((v.updated || '').slice(0, 10))}</span></div><button class="btn red sm" data-act="delvessel" data-key="${esc(v.key)}">✕</button></div>`).join('') || '<p class="muted">Saved automatically when you generate a report.</p>'}</div>`;
   }
 
   // ---------- SETTINGS ----------
@@ -148,7 +156,7 @@
     return `<div class="card"><h2>Job type</h2><div class="seg">${Object.entries(D.JOB_TYPES).map(([k, v]) => `<button data-act="settype" data-type="${k}" class="${j.type === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
       <div class="row" style="margin-top:10px"><label class="f"><span><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''} style="width:auto"> ICCP</span></label><label class="f"><span><input type="checkbox" data-bc="include.mgps" ${j.include.mgps ? 'checked' : ''} style="width:auto"> MGPS</span></label></div></div>
       <div class="card"><h2>Vessel</h2><div class="row">${inp('vessel.name', { label: 'Vessel name', list: 'dl-vessels' })}${inp('vessel.imo', { label: 'IMO', mode: 'numeric' })}</div>
-      <datalist id="dl-vessels">${homeCache.vessels.map((v) => `<option value="${esc(v.name)}">`).join('')}</datalist>
+      <datalist id="dl-vessels">${(homeCache.vessels || []).map((v) => `<option value="${esc(v.name)}">`).join('')}</datalist>
       <div id="vesselMatch">${vesselMatchHtml()}</div></div>
       <div class="card"><h2>Attendance</h2><div class="row"><label class="f"><span>First day</span><input type="date" data-b="dateStart" value="${esc(j.dateStart)}"></label><label class="f"><span>Last day</span><input type="date" data-b="dateEnd" value="${esc(j.dateEnd)}"></label></div>
       <p class="muted">Report shows: <b id="dateText">${esc(RC.formatDateRange(j.dateStart, j.dateEnd)) || '–'}</b> (${RC.daysInclusive(j.dateStart, j.dateEnd) || 0} day(s))</p>

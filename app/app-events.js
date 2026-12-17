@@ -95,9 +95,17 @@
   function updateBadge() { const b = document.querySelector('.steps button[data-step="systems"] .badge'); const n = (S.job.unconfirmed || []).length; if (b) { if (n) b.textContent = n; else b.remove(); } }
 
   // ---------- header ----------
-  $('#backBtn').onclick = async () => { await saveNow(); S.view = 'home'; S.job = null; remember(); await A.refreshHome(); render(); };
-  $('#settingsBtn').onclick = async () => { await saveNow(); S.view = 'settings'; S.job = null; remember(); render(); storageInfo(); };
-  $('#steps').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b) go(b.dataset.step); });
+  async function goHome() {
+    try { await saveNow(); } catch (e) { console.error(e); }
+    S.view = 'home'; S.job = null; remember();
+    try { await A.refreshHome(); } catch (e) { console.error(e); }
+    render(); window.scrollTo(0, 0);
+  }
+  $('#backBtn').onclick = goHome;
+  $('#settingsBtn').onclick = async () => { try { await saveNow(); } catch (e) { console.error(e); } S.view = 'settings'; S.job = null; remember(); render(); try { storageInfo(); } catch (e) {} };
+  window.addEventListener('error', (e) => toast('Error: ' + (e.message || e.error), 6000));
+  window.addEventListener('unhandledrejection', (e) => toast('Error: ' + ((e.reason && e.reason.message) || e.reason), 6000));
+  $('#steps').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b && S.view === 'job' && S.job) go(b.dataset.step); });
 
   // ---------- file inputs ----------
   function pick(sec, camera, unit) { S.pending = sec; S.pendingUnit = +unit || 0; const i = camera ? $('#camInput') : $('#galInput'); i.value = ''; i.click(); }
@@ -348,6 +356,7 @@
       window.print();
       setTimeout(() => { document.title = 'Cathelco Service Reports'; }, 1500);
     },
+    gohome() { goHome(); },
     async checkupdate() {
       if (!navigator.onLine) return toast('No signal – try again when online.');
       const r = await navigator.serviceWorker.getRegistration();

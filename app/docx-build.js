@@ -1,0 +1,416 @@
+/* Builds the Cathelco service report .docx (WordprocessingML) to match the house-style reports.
+   buildDocx(job, images) -> Uint8Array
+   images: { [photoId]: { bytes: Uint8Array, w: number, h: number } } (JPEG, pixels already upright) */
+(function (g) {
+  const C = { navy: '0B2A5B', blue: '3E8ED0', grey: '5F6B7A', fill: 'EEF3F9', rule: 'C9D4E2', text: '1E2633', red: 'C00000', green: 'E3F3E6', pink: 'FBE4E4' };
+  const W = 9027; // text width in twips
+  const EMU_PX = 9525;
+  const RC = () => g.ReportCore;
+
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  // ---------- runs & paragraphs ----------
+  function run(text, o = {}) {
+    let rpr = '';
+    if (o.b) rpr += '<w:b/><w:bCs/>';
+    if (o.b === false) rpr += '<w:b w:val="false"/><w:bCs w:val="false"/>';
+    if (o.i) rpr += '<w:i/><w:iCs/>';
+    if (o.color) rpr += `<w:color w:val="${o.color}"/>`;
+    if (o.sz) rpr += `<w:sz w:val="${o.sz}"/><w:szCs w:val="${o.sz}"/>`;
+    return `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ''}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+  }
+  /** Inline markup: **bold** -> bold navy; email addresses -> bold navy. */
+  function richRuns(text, o = {}) {
+    const parts = String(text).split(/(\*\*[^*]+\*\*|[\w.+-]+@[\w-]+\.[\w.]+)/g);
+    return parts.filter((p) => p !== '').map((p) => {
+      if (/^\*\*.*\*\*$/.test(p)) return run(p.slice(2, -2), { ...o, b: true, color: C.navy });
+      if (/@/.test(p) && /^[\w.+-]+@/.test(p)) return run(p, { ...o, b: true, color: C.navy });
+      return run(p, o);
+    }).join('');
+  }
+  function para(inner, o = {}) {
+    let ppr = '';
+    if (o.style) ppr += `<w:pStyle w:val="${o.style}"/>`;
+    if (o.keepNext === true) ppr += '<w:keepNext/>';
+    if (o.keepNext === false) ppr += '<w:keepNext w:val="false"/>';
+    if (o.pageBreakBefore) ppr += '<w:pageBreakBefore/>';
+    if (o.numId) ppr += `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${o.numId}"/></w:numPr>`;
+    if (o.border) ppr += o.border;
+    if (o.after != null || o.before != null) ppr += `<w:spacing w:after="${o.after ?? 0}" w:before="${o.before ?? 0}"/>`;
+    if (o.ind) ppr += o.ind;
+    if (o.jc) ppr += `<w:jc w:val="${o.jc}"/>`;
+    return `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${inner}</w:p>`;
+  }
+  const h1 = (t, pb) => para(run(t), { style: 'Heading1', keepNext: true, pageBreakBefore: !!pb });
+  const h2 = (t) => para(run(t), { style: 'Heading2', keepNext: true });
+  const body = (t, o = {}) => para(richRuns(t), { after: 140, before: o.before || 0, keepNext: o.keepNext });
+  const bullet = (t) => para(richRuns(t), { style: 'ListParagraph', numId: 2, after: 80, before: 0 });
+  const olNote = () => para(run('O.L. = reading above meter range.', { i: true, color: C.grey, sz: 17 }), { after: 140, before: 60 });
+  const spacer = (after = 160) => para('', { after });
+  const pageBreak = () => '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+
+  /** Text convention: "- " bullet, "## " sub-heading, "Note: " callout, "1. " numbered step, other lines paragraphs. */
+  function blocks(text, keepLast) {
+    if (!text || !String(text).trim()) return '';
+    const out = [];
+    const lines = String(text).split(/\r?\n/).filter((l) => l.trim());
+    let li = 0;
+    for (const raw of lines) {
+      const l = raw.trim();
+      const isLast = ++li === lines.length;
+      if (/^[-•*▪]\s+/.test(l)) out.push(bullet(l.replace(/^[-•*▪]\s+/, '')));
+      else if (/^##\s*/.test(l)) out.push(h2(l.replace(/^##\s*/, '')));
+      else if (/^note:/i.test(l)) out.push(note(l.replace(/^note:\s*/i, '')));
+      else if (/^\d+[.)]\s+/.test(l)) {
+        const m = /^(\d+)[.)]\s+(.*)$/.exec(l);
+        out.push(para(run(m[1] + '.', { b: true, color: C.blue }) + run('\t') + richRuns(m[2]), { after: 80, ind: '<w:ind w:left="500" w:hanging="300"/>' }));
+      } else out.push(body(l, { keepNext: keepLast && isLast ? true : undefined }));
+    }
+    return out.join('');
+  }
+
+  // ---------- tables ----------
+  const B = (c = C.rule, sz = 4) => `<w:top w:val="single" w:color="${c}" w:sz="${sz}"/><w:left w:val="single" w:color="${c}" w:sz="${sz}"/><w:bottom w:val="single" w:color="${c}" w:sz="${sz}"/><w:right w:val="single" w:color="${c}" w:sz="${sz}"/>`;
+  const TBL_BORDERS = '<w:tblBorders><w:top w:val="single" w:color="auto" w:sz="4"/><w:left w:val="single" w:color="auto" w:sz="4"/><w:bottom w:val="single" w:color="auto" w:sz="4"/><w:right w:val="single" w:color="auto" w:sz="4"/><w:insideH w:val="single" w:color="auto" w:sz="4"/><w:insideV w:val="single" w:color="auto" w:sz="4"/></w:tblBorders>';
+  function tbl(widths, rows, o = {}) {
+    return `<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="${W}"/>${o.noBorders ? '' : TBL_BORDERS}<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.join('')}</w:tbl>`;
+  }
+  function cell(w, content, o = {}) {
+    const mar = o.mar || [70, 120, 70, 120];
+    return `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${w}"/>${o.span ? `<w:gridSpan w:val="${o.span}"/>` : ''}<w:tcBorders>${o.borders || B()}</w:tcBorders>${o.fill ? `<w:shd w:fill="${o.fill}" w:color="auto" w:val="clear"/>` : ''}<w:tcMar><w:top w:type="dxa" w:w="${mar[0]}"/><w:left w:type="dxa" w:w="${mar[1]}"/><w:bottom w:type="dxa" w:w="${mar[2]}"/><w:right w:type="dxa" w:w="${mar[3]}"/></w:tcMar><w:vAlign w:val="${o.valign || 'center'}"/></w:tcPr>${content}</w:tc>`;
+  }
+  const row = (cells, o = {}) => `<w:tr>${o.noTrPr ? '' : `<w:trPr><w:cantSplit/>${o.header ? '<w:tblHeader/>' : ''}</w:trPr>`}${cells.join('')}</w:tr>`;
+  const cellPara = (text, ro, keep, jc) => para(run(text, ro), { keepNext: keep, after: 0, before: 0, jc });
+
+  function split(widths) { return widths; }
+  /** Navy title bar + light-blue header row + data rows. Kept together (keepNext on all but last row). */
+  function dataTable(title, headers, rows, widths, o = {}) {
+    const n = widths.length;
+    const out = [];
+    if (title) out.push(row([cell(W, cellPara(title, { b: true, color: 'FFFFFF', sz: 19 }, true), { span: n, fill: C.navy })], { noTrPr: !headers }));
+    if (headers) out.push(row(headers.map((h, i) => cell(widths[i], cellPara(h, { b: true, color: C.navy, sz: 17 }, true, o.center && o.center.includes(i) ? 'center' : null), { fill: C.fill })), { header: true }));
+    rows.forEach((r, ri) => {
+      const last = ri === rows.length - 1;
+      if (r.group) { // sub-group bar spanning the table
+        out.push(row([cell(W, cellPara(r.group, { b: true, color: 'FFFFFF', sz: 19 }, true), { span: n, fill: C.navy })]));
+        return;
+      }
+      const cells = (r.cells || r).map((v, i) => {
+        const val = typeof v === 'object' && v !== null ? v : { t: v };
+        const ro = { sz: 18 };
+        if (i === 0 && o.firstBold) { ro.b = true; ro.color = val.color; }
+        else if (o.boldCols && o.boldCols.includes(i)) ro.b = true; else if (i > 0) ro.b = false;
+        if (val.color) ro.color = val.color;
+        if (val.b) ro.b = true;
+        return cell(widths[i], cellPara(val.t == null || val.t === '' ? NDASH() : val.t, ro, !last, o.center && o.center.includes(i) ? 'center' : null), { fill: val.fill || (i === 0 && o.firstFill ? C.fill : null) });
+      });
+      out.push(row(cells));
+    });
+    return tbl(widths, out) + spacer(200);
+  }
+  const NDASH = () => '–';
+  const NO_B = '<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/>';
+
+  /** Key/value table (cover + unit tables): label column light fill, bold navy. */
+  function kvTable(title, pairs, widths) {
+    const rows = [];
+    if (title) rows.push(row([cell(W, cellPara(title, { b: true, color: 'FFFFFF', sz: 19 }, true), { span: 2, fill: C.navy })], { noTrPr: true }));
+    pairs.forEach(([k, v], i) => {
+      const last = i === pairs.length - 1;
+      rows.push(row([
+        cell(widths[0], cellPara(k, { b: true, color: C.navy, sz: 18 }, title ? !last : true), { fill: C.fill }),
+        cell(widths[1], cellPara(v || NDASH(), { sz: 18 }, title ? !last : true)),
+      ]));
+    });
+    return tbl(widths, rows);
+  }
+
+  function note(text) {
+    const borders = '<w:top w:val="none" w:color="FFFFFF" w:sz="0"/><w:left w:val="single" w:color="3E8ED0" w:sz="24"/><w:bottom w:val="none" w:color="FFFFFF" w:sz="0"/><w:right w:val="none" w:color="FFFFFF" w:sz="0"/>';
+    const p = para(run('Note:  ', { b: true, color: C.navy, sz: 19 }) + richRuns(text, { sz: 19 }), { after: 0, before: 0 });
+    return tbl([W], [`<w:tr>${cell(W, p, { borders, fill: C.fill, mar: [140, 240, 140, 120] })}</w:tr>`]) + spacer(200);
+  }
+
+  // ---------- images ----------
+  function makeImages() {
+    const media = [];
+    let docPr = 1;
+    return {
+      media,
+      drawing(photoId, img, maxW, maxH) {
+        let { w, h } = img;
+        const s = Math.min(maxW / w, maxH / h);
+        const cx = Math.round(w * s * EMU_PX), cy = Math.round(h * s * EMU_PX);
+        let m = media.find((x) => x.photoId === photoId);
+        if (!m) { m = { photoId, rId: 'rIdImg' + (media.length + 1), name: `img${media.length + 1}.jpg`, bytes: img.bytes }; media.push(m); }
+        const id = docPr++;
+        return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent t="0" r="0" b="0" l="0"/><wp:docPr id="${id}" name="Picture ${id}" descr=""/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="${m.name}" descr=""/><pic:cNvPicPr><a:picLocks noChangeAspect="1" noChangeArrowheads="1"/></pic:cNvPicPr></pic:nvPicPr><pic:blipFill><a:blip r:embed="${m.rId}" cstate="none"/><a:srcRect/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr bwMode="auto"><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+      },
+    };
+  }
+
+  function build(job, images) {
+    const R = RC();
+    const I = makeImages();
+    const t = job.text || {};
+    const tests = job.tests || {};
+    const inc = job.include || { iccp: true, mgps: true };
+    const photosIn = (sec) => (job.photos || []).filter((p) => p.section === sec && images[p.id]);
+    const out = [];
+
+    // Photo row: photo left (portrait ~195×260 px), caption right with bold navy title and blue left border.
+    function photoRow(p) {
+      const img = images[p.id];
+      const pic = para(I.drawing(p.id, img, 195, 260), { after: 0, before: 0, jc: 'center' });
+      const capParas = [para(run(p.title || '', { b: true, color: C.navy }), { after: 100, before: 0 })]
+        .concat(String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => para(richRuns(s.trim(), { sz: 19 }), { after: 100, before: 0 })));
+      const capBorders = `<w:top w:val="single" w:color="${C.rule}" w:sz="4"/><w:left w:val="single" w:color="${C.blue}" w:sz="18"/><w:bottom w:val="single" w:color="${C.rule}" w:sz="4"/><w:right w:val="single" w:color="${C.rule}" w:sz="4"/>`;
+      return tbl([4000, 5027], [row([
+        cell(4000, pic, { mar: [100, 120, 100, 120] }),
+        cell(5027, capParas.join(''), { borders: capBorders, mar: [160, 200, 70, 120], valign: 'top' }),
+      ])]) + spacer(200);
+    }
+    const noteAfter = (k) => (t[k + 'Note'] ? note(t[k + 'Note'].replace(/^note:\s*/i, '')) : '');
+    const photoRows = (sec) => photosIn(sec).map(photoRow).join('');
+
+    function photoIndex(list) {
+      const res = [];
+      let n = 0;
+      const capCell = (p, w, idx, maxW, maxH) => cell(w,
+        para(I.drawing(p.id, images[p.id], maxW, maxH), { after: 80, before: 0, jc: 'center' }) +
+        para(run(idx + '.  ', { b: true, color: C.blue, sz: 18 }) + run(p.title || p.caption || '', { b: true, color: C.navy, sz: 18 }), { after: 0, before: 0, jc: 'center' }),
+        { borders: NO_B, mar: [140, 120, 140, 120] });
+      let i = 0;
+      let firstTable = true;
+      while (i < list.length) {
+        const p = list[i];
+        const land = images[p.id].w > images[p.id].h * 1.15;
+        if (land) {
+          n++;
+          res.push(tbl([W], [row([capCell(p, W, n, 560, 380)])], { noBorders: true }) + spacer(120));
+          i++; firstTable = false; continue;
+        }
+        // up to 4 portrait photos in a 2 × 2 grid
+        const grid = [];
+        while (grid.length < 4 && i < list.length) {
+          const q = list[i];
+          if (images[q.id].w > images[q.id].h * 1.15) break;
+          grid.push(q); i++;
+        }
+        if (!firstTable) res.push(pageBreak());
+        const rws = [];
+        for (let k = 0; k < grid.length; k += 2) {
+          const a = grid[k], b = grid[k + 1];
+          const ca = capCell(a, 4513, ++n, 226, 301);
+          const cb = b ? capCell(b, 4514, ++n, 226, 301) : cell(4514, para('', {}), { borders: NO_B });
+          rws.push(row([ca, cb]));
+        }
+        res.push(tbl([4513, 4514], rws, { noBorders: true }));
+        firstTable = false;
+      }
+      return res.join('');
+    }
+
+    function unitTables(units) {
+      return (units || []).map((u) => kvTable(u.title, (u.fields || []).filter((f) => f[0]), [3200, 5827]) + spacer(200)).join('');
+    }
+
+    // ---------- Cover ----------
+    const cov = job.cover || {};
+    const typeTitle = { DD: 'DRY DOCK ATTENDANCE', RCV: 'RECOMMISSIONING VISIT', INS: 'SERVICE ATTENDANCE' }[job.type] || 'SERVICE ATTENDANCE';
+    const sysTitle = inc.iccp && inc.mgps ? 'ICCP AND MGPS' : inc.iccp ? 'ICCP' : 'MGPS';
+    const subtitle = (job.subtitle || `${typeTitle}  ·  ${sysTitle}`).toUpperCase();
+    out.push(para(run('SERVICE REPORT', { b: true, color: C.navy, sz: 48 }), { after: 0, before: 0 }));
+    out.push(para(run(subtitle, { b: true, color: C.blue, sz: 20 }), { after: 120, border: `<w:pBdr><w:bottom w:val="single" w:color="${C.navy}" w:sz="12" w:space="6"/></w:pBdr>` }));
+    out.push(spacer(160));
+    const coverPairs = [
+      ['Vessel', String((job.vessel || {}).name || '').toUpperCase()],
+      ['Customer', cov.customer],
+      ['Systems', cov.systems],
+      ['Engineer', cov.engineer],
+      ['Date of visit', R.formatDateRange(job.dateStart, job.dateEnd)],
+      ['Location', cov.location],
+      ['Attendance type', cov.attendanceType],
+      ['Your reference', cov.yourRef],
+      ['CA reference', cov.caRef],
+    ].filter(([, v]) => v && String(v).trim());
+    out.push(kvTable(null, coverPairs, [2600, 6427]));
+    out.push(spacer(240));
+    if (job.vesselPhotoId && images[job.vesselPhotoId]) out.push(para(I.drawing(job.vesselPhotoId, images[job.vesselPhotoId], 602, 440), { after: 0, before: 0, jc: 'center' }));
+
+    // ---------- Shared sections ----------
+    const iccpDesc = (pb) => {
+      if (!inc.iccp) return;
+      out.push(h1('ICCP: System Description', pb));
+      out.push(body((job.iccpUnits || []).length > 1 ? 'The ICCP systems comprise the following equipment:' : 'The ICCP system comprises the following equipment:'));
+      out.push(unitTables(job.iccpUnits));
+      const he = (job.hullEquipment || []).filter((r) => r[0]);
+      if (he.length) out.push(dataTable('HULL EQUIPMENT', ['Anode / electrode no.', 'Equipment type', 'Size / material'], he, [3600, 2700, 2727]));
+      const anc = (job.ancillary || []).filter((r) => r[1]);
+      if (anc.length) out.push(dataTable('ANCILLARY EQUIPMENT', ['Qty', 'Ancillary equipment'], anc, [1400, 7627]));
+      out.push(blocks(t.iccpDesc, photosIn('iccp_unit').length > 0));
+      out.push(photoRows('iccp_unit'));
+    };
+    const mgpsDesc = (pb) => {
+      if (!inc.mgps) return;
+      out.push(h1('MGPS: System Description', pb));
+      out.push(body('The MGPS comprises the following equipment:'));
+      out.push(unitTables(job.mgpsUnits));
+      const an = (job.mgpsAnodes || []).filter((r) => r[0]);
+      if (an.length) out.push(dataTable('MGPS ANODES', ['Anode no.', 'Equipment type'], an, [4513, 4514]));
+      out.push(blocks(t.mgpsDesc, photosIn('mgps_unit').length > 0));
+      out.push(photoRows('mgps_unit'));
+    };
+    const findings = () => {
+      out.push(h1('Findings on Arrival'));
+      out.push(blocks(t.findings));
+      if (inc.iccp && t.findingsIccp) { out.push(h2('ICCP')); out.push(blocks(t.findingsIccp)); }
+      if (inc.mgps && t.findingsMgps) { out.push(h2('MGPS')); out.push(blocks(t.findingsMgps)); }
+      if (t.findingsOther) out.push(blocks(t.findingsOther));
+    };
+    const spares = () => {
+      const sp = (job.spares || []).filter((r) => r[1]);
+      if (!sp.length) return;
+      out.push(h1('Spares Used'));
+      out.push(dataTable('SPARES USED', ['Qty', 'Description'], sp, [1400, 7627]));
+    };
+    const closing = (pbConclusion) => {
+      out.push(h1('Conclusion', pbConclusion));
+      out.push(blocks(t.conclusion));
+      out.push(h1('Recommendations'));
+      out.push(blocks(t.recommendations));
+      out.push(body('Please contact service@cathelco.com for any further spares or service.', { before: 120 }));
+    };
+    const resColour = (label, type, v) => {
+      const bad = (R.isEarthRow(label) || /n\/a/i.test(type || '')) ? R.earthProblem(v) : R.insulationProblem(v);
+      return { t: R.resistanceText(v), color: bad ? C.red : null };
+    };
+
+    if (job.type === 'DD') {
+      out.push(h1('Purpose of Attendance', true));
+      out.push(blocks(t.purpose));
+      findings();
+      iccpDesc(true);
+      if (inc.iccp) {
+        if (t.dockBottom || photosIn('dock_bottom').length) { out.push(h1('Dock Bottom Inspection')); out.push(blocks(t.dockBottom, photosIn('dock_bottom').length > 0)); out.push(photoRows('dock_bottom')); out.push(noteAfter('dockBottom')); }
+        if (t.replacement || photosIn('replacement').length) { out.push(h1('Hull Equipment Replacement', true)); out.push(blocks(t.replacement, photosIn('replacement').length > 0)); out.push(photoRows('replacement')); out.push(noteAfter('replacement')); }
+        if (t.cofferdams || photosIn('cofferdams').length) { out.push(h1(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(t.cofferdams, photosIn('cofferdams').length > 0)); out.push(photoRows('cofferdams')); out.push(noteAfter('cofferdams')); }
+        const und = (tests.undocking || []).filter((g2) => (g2.rows || []).length);
+        if (und.length || photosIn('undocking').length) {
+          out.push(h1('ICCP: Undocking Tests'));
+          out.push(body('Electrical undocking tests were carried out on all hull equipment. Results are shown below.'));
+          und.forEach((grp, gi) => {
+            const tb = dataTable(grp.group || 'RESULTS', ['Anode / electrode no.', 'Equipment type', 'Resistance'],
+              grp.rows.map((r) => [r.no, { t: r.type || 'N/A' }, resColour(r.no, r.type, r.value)]), [4000, 2700, 2327]);
+            out.push(gi === und.length - 1 ? tb.replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, '') : tb);
+          });
+          out.push(olNote());
+          out.push(blocks(t.undocking));
+          out.push(photoRows('undocking'));
+        }
+      }
+      mgpsDesc(false);
+      if (inc.mgps && (t.mgpsInspection || photosIn('mgps_inspection').length)) { out.push(h1('MGPS Inspection')); out.push(blocks(t.mgpsInspection, photosIn('mgps_inspection').length > 0)); out.push(photoRows('mgps_inspection')); out.push(noteAfter('mgpsInspection')); }
+      spares();
+      closing(false);
+      const add = photosIn('additional');
+      if (add.length) { out.push(h1('Additional Pictures', true)); add.forEach((p) => out.push(photoRow(p))); }
+    } else {
+      // RCV / Inspection
+      out.push(h1('Purpose of Attendance', true));
+      out.push(blocks(t.purpose));
+      iccpDesc(false);
+      mgpsDesc(false);
+      findings();
+      if (inc.iccp) {
+        out.push(h1('ICCP System Testing'));
+        const cl = (tests.checklist || []).map((c, i) => [(R.CHECKLIST[i] || {}).q || c.q, c.a]);
+        if (cl.length) out.push(dataTable('SYSTEM CHECKLIST', ['Check', 'Result'], cl, [5800, 3227]));
+        out.push(h2('Unit switched off with cables disconnected'));
+        if ((tests.mains || []).length) out.push(dataTable('MAINS INPUT VOLTAGE', ['Measurement', 'Voltage'], tests.mains.map((r) => [r.m, R.withUnit(r.v, 'V')]), [4513, 4514]));
+        if ((tests.backEmf || []).length) out.push(dataTable('ANODE BACK EMF', ['Anode', 'Back EMF', 'Resistance'], tests.backEmf.map((r) => [r.n, R.withUnit(r.emf, 'mV'), resColour('anode', 'x', r.res)]), [3009, 3009, 3009]));
+        if ((tests.refCells || []).length) out.push(dataTable('MEASURED REFERENCE CELL POTENTIAL' + (tests.refCells.length > 1 ? 'S' : ''), ['Reference cell', 'Potential', 'Resistance'], tests.refCells.map((r) => [r.n, R.withUnit(r.pot, 'mV'), resColour('ref', 'x', r.res)]), [3009, 3009, 3009]).replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, ''));
+        out.push(olNote());
+        if ((tests.earth || []).length) out.push(dataTable('EARTH CONTINUITY', ['Earth check', 'Result'], tests.earth.map((r) => [r.m, { t: R.withUnit(r.v, 'Ω'), color: R.earthProblem(r.v) ? C.red : null }]), [5800, 3227]));
+        out.push(blocks(t.testing));
+
+        out.push(h1('ICCP System Testing (continued)', true));
+        const nRef = Math.max(1, +tests.refCount || 2);
+        const refHdr = Array.from({ length: nRef }, (_, i) => `Ref. cell ${i + 1}`);
+        const cw = (n) => { const w = Math.floor(W / n); return Array.from({ length: n }, (_, i) => (i === n - 1 ? W - w * (n - 1) : w)); };
+        out.push(h2('Automatic mode tests'));
+        out.push(body('The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:', { keepNext: true }));
+        const au = tests.auto || {};
+        out.push(dataTable(null, ['Output', 'Current', 'Voltage', ...refHdr], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]], cw(3 + nRef)));
+        out.push(blocks(t.autoMode));
+        out.push(h2('Manual mode tests'));
+        out.push(body('The system was then switched into manual mode to further test its functionality.', { keepNext: true }));
+        out.push(dataTable(null, ['System %', 'Voltage', 'Current', ...refHdr], (tests.manual || []).map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))]), cw(3 + nRef)));
+        out.push(blocks(t.manualMode));
+        if ((tests.loadShare || []).length) {
+          out.push(h2('Load share test at 20 %'));
+          out.push(body('With the system operating at 20 %, the following loads were recorded at each anode:', { keepNext: true }));
+          out.push(dataTable(null, ['Anode', 'Load'], tests.loadShare.map((r) => [r.n, R.withUnit(r.a, 'A')]), [4513, 4514]));
+          out.push(blocks(t.loadShare));
+        }
+        if (t.alarm) { out.push(h2('System alarm')); out.push(blocks(t.alarm)); }
+        if (t.cofferdams) { out.push(h2(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(t.cofferdams)); }
+      }
+      if (inc.mgps && t.mgpsInspection) { out.push(h1('MGPS Inspection')); out.push(blocks(t.mgpsInspection)); }
+      const cp = tests.cellPlot;
+      if (inc.iccp && cp && (cp.rows || []).some((r) => r.pOff || r.pOn || r.sOff || r.sOn)) {
+        const el = cp.electrode || 'Zinc';
+        const L = R.CELL_LEVELS[el] || R.CELL_LEVELS.Zinc;
+        out.push(h1('Cell Plot: System OFF / ON', true));
+        out.push(body(`The following readings were taken using a ${el.toLowerCase()} half-cell. This test maps the effectiveness of the system at various points on the vessel. Recommended levels are shown below for reference:`, { keepNext: true }));
+        out.push(dataTable('RECOMMENDED LEVELS', ['Electrode type', 'Ideal protection', 'Under protection', 'Over protection'],
+          [[{ t: el, b: true }, { t: R.withUnit(L.ideal, 'mV'), fill: C.green }, { t: R.withUnit(L.under, 'mV'), fill: C.pink }, { t: R.withUnit(L.over, 'mV'), fill: C.pink }]],
+          [2256, 2257, 2257, 2257], { center: [1, 2, 3] }));
+        out.push(dataTable(`CELL PLOT RESULTS (${el.toUpperCase()} HALF-CELL)`, ['Position', 'Port OFF', 'Port ON', 'Stbd OFF', 'Stbd ON'],
+          cp.rows.map((r) => [{ t: r.pos, b: true }, ...['pOff', 'pOn', 'sOff', 'sOn'].map((k) => ({ t: R.withUnit(r[k], 'mV'), b: k.endsWith('On') }))]),
+          [2256, 1692, 1693, 1693, 1693], { center: [1, 2, 3, 4] }));
+        out.push(blocks(t.cellPlot));
+      }
+      spares();
+      closing(true);
+      const idx = (job.photos || []).filter((p) => !['iccp_unit', 'mgps_unit', 'vessel', 'signoff'].includes(p.section) && images[p.id]);
+      if (idx.length) { out.push(h1('Photograph Index', true)); out.push(photoIndex(idx)); }
+    }
+
+    // ---------- package ----------
+    const T = g.CATHELCO_TEMPLATE;
+    const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId7"/><w:footerReference w:type="default" r:id="rId8"/><w:footerReference w:type="first" r:id="rId9"/><w:pgSz w:w="11907" w:h="16840" w:orient="portrait"/><w:pgMar w:top="2000" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="510" w:gutter="0"/><w:pgNumType/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>';
+    const documentXml = T.docRoot + '<w:body>' + out.join('') + sect + '</w:body></w:document>';
+    const relBase = [
+      ['rId1', 'styles', 'styles.xml'], ['rId2', 'numbering', 'numbering.xml'], ['rId3', 'footnotes', 'footnotes.xml'], ['rId4', 'endnotes', 'endnotes.xml'],
+      ['rId5', 'settings', 'settings.xml'], ['rId6', 'header', 'header1.xml'], ['rId7', 'header', 'header2.xml'], ['rId8', 'footer', 'footer1.xml'],
+      ['rId9', 'footer', 'footer2.xml'], ['rId10', 'theme', 'theme/theme1.xml'], ['rId24', 'fontTable', 'fontTable.xml'],
+    ];
+    const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      relBase.map(([id, ty, tg]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${ty}" Target="${tg}"/>`).join('') +
+      I.media.map((m) => `<Relationship Id="${m.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('') +
+      '</Relationships>';
+    const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    const title = `Service Report – ${(job.vessel || {}).name || ''} – ${typeTitle.replace(' ATTENDANCE', '').replace(' VISIT', '')}`;
+    const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(title)}</dc:title><dc:creator>${esc(cov.engineer || '')}</dc:creator><cp:lastModifiedBy>${esc(cov.engineer || '')}</cp:lastModifiedBy><cp:revision>1</cp:revision><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`;
+    const b64 = (s) => (typeof atob === 'function' ? Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) : new Uint8Array(Buffer.from(s, 'base64')));
+    const files = [];
+    const order = ['[Content_Types].xml', '_rels/.rels'];
+    for (const k of order) files.push({ name: k, data: b64(T.parts[k]) });
+    files.push({ name: 'docProps/core.xml', data: core });
+    for (const [k, v] of Object.entries(T.parts)) if (!order.includes(k)) files.push({ name: k, data: b64(v) });
+    files.push({ name: 'word/document.xml', data: documentXml });
+    files.push({ name: 'word/_rels/document.xml.rels', data: rels });
+    for (const m of I.media) files.push({ name: 'word/media/' + m.name, data: m.bytes });
+    return g.MiniZip.makeZip(files);
+  }
+
+  function fileName(job) {
+    const R = RC();
+    const v = ((job.vessel || {}).name || 'VESSEL').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim().replace(/\s+/g, '_');
+    const ty = { DD: 'Dry_Dock', RCV: 'RCV', INS: 'Inspection' }[job.type] || 'Service';
+    return `${v}_-_Service_Report_-_${ty}_${R.monthYear(job.dateStart).replace(' ', '_')}`.replace(/_+$/, '');
+  }
+
+  g.DocxReport = { build, fileName, COLOURS: C };
+})(typeof window !== 'undefined' ? window : globalThis);

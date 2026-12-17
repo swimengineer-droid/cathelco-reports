@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B2A5B">
+<title>Cathelco Service Reports</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--navy:#0B2A5B;--blue:#3E8ED0;--grey:#5F6B7A;--fill:#EEF3F9;--rule:#C9D4E2;--text:#1E2633;--red:#C00000;--green:#2E7D32;--amber:#B26A00;--bg:#F4F6FA}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%}
+header.top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top))}
+header.top h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:6px 10px;font-size:14px}
+.online{font-size:11px;padding:2px 7px;border-radius:10px;background:#2E7D32}
+.online.off{background:#8A1F1F}
+main{max-width:980px;margin:0 auto;padding:12px 12px 120px}
+.steps{position:sticky;top:calc(48px + env(safe-area-inset-top));z-index:15;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--rule);scrollbar-width:none}
+.steps button{flex:0 0 auto;border:1px solid var(--rule);background:#fff;color:var(--navy);border-radius:18px;padding:7px 12px;font-size:13px;font-weight:bold}
+.steps button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.steps .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:#E3A400;color:#fff;font-size:11px}
+.card{background:#fff;border:1px solid var(--rule);border-radius:12px;padding:12px;margin:0 0 12px}
+.card h2{margin:0 0 10px;font-size:16px;color:var(--navy);border-bottom:2px solid var(--blue);padding-bottom:4px}
+.card h3{margin:12px 0 6px;font-size:14px;color:var(--blue)}
+label.f{display:block;margin:0 0 9px}
+label.f>span{display:block;font-size:12px;font-weight:bold;color:var(--navy);margin-bottom:3px}
+input,select,textarea{font:inherit;width:100%;padding:9px 10px;border:1px solid var(--rule);border-radius:8px;background:#fff;color:var(--text)}
+textarea{min-height:90px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--blue);border-color:var(--blue)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 160px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:9px;padding:10px 14px;font:bold 14px Arial;background:var(--navy);color:#fff;cursor:pointer;text-decoration:none}
+.btn.blue{background:var(--blue)}
+.btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--rule)}
+.btn.red{background:#fff;color:var(--red);border:1px solid #E8B4B4}
+.btn.sm{padding:6px 10px;font-size:12px;border-radius:7px}
+.btn:disabled{opacity:.45}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.muted{color:var(--grey);font-size:12.5px}
+.seg{display:flex;border:1px solid var(--navy);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;color:var(--navy);padding:10px 6px;font:bold 13px Arial}
+.seg button.on{background:var(--navy);color:#fff}
+table.ed{width:100%;border-collapse:collapse;margin:4px 0 8px}
+table.ed th{background:var(--fill);color:var(--navy);font-size:12px;text-align:left;padding:5px;border:1px solid var(--rule)}
+table.ed td{border:1px solid var(--rule);padding:3px;vertical-align:middle}
+table.ed td input,table.ed td select{border:0;padding:7px 6px;border-radius:4px}
+table.ed td.x{width:34px;text-align:center}
+.tbar{background:var(--navy);color:#fff;font-weight:bold;font-size:13px;padding:6px 8px;border-radius:6px 6px 0 0;display:flex;align-items:center;gap:6px}
+.tbar input{background:transparent;color:#fff;border:1px dashed rgba(255,255,255,.4);padding:3px 6px;font-weight:bold}
+.chk{position:relative}
+.chk.need input,.chk.need textarea{background:#FFF7E0;box-shadow:inset 3px 0 0 #E3A400}
+.needtag{display:inline-block;font-size:10px;font-weight:bold;color:#7A5200;background:#FFE7A3;border-radius:6px;padding:1px 5px;margin-left:4px;cursor:pointer}
+.unit{display:flex;align-items:center;gap:4px}
+.unit input{flex:1;min-width:0}
+.unit em{font-style:normal;color:var(--grey);font-size:12px;white-space:nowrap}
+.flag{color:var(--red);font-weight:bold;font-size:12px}
+.ok{color:var(--green);font-weight:bold;font-size:12px}
+td.bad input{color:var(--red);font-weight:bold;background:#FDEDED}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.pc{border:1px solid var(--rule);border-radius:10px;padding:8px;background:#fff;display:flex;gap:8px}
+.pc img{width:96px;height:128px;object-fit:cover;border-radius:6px;background:#ddd;flex:0 0 auto}
+.pc .pcb{flex:1;min-width:0}
+.pc .pcb input{margin-bottom:5px;padding:7px}
+.pc textarea{min-height:60px;padding:7px;font-size:13.5px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0}
+.chip{border:1px solid var(--rule);background:var(--fill);color:var(--navy);border-radius:14px;padding:4px 9px;font-size:12px}
+.sec{border-left:4px solid var(--blue);padding-left:10px;margin:14px 0}
+.sec h3{margin:0 0 2px}
+.warn{border-radius:8px;padding:8px 10px;margin:5px 0;font-size:13.5px;border-left:4px solid}
+.warn.error{background:#FDEDED;border-color:var(--red)}
+.warn.warn{background:#FFF6E0;border-color:#E3A400}
+.warn.info{background:var(--fill);border-color:var(--blue)}
+.warn b{color:var(--navy)}
+.jobs .job{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--rule);padding:10px 2px}
+.jobs .job:last-child{border:0}
+.jobs .job .t{flex:1;min-width:0}
+.jobs .job .t b{color:var(--navy)}
+.pill{font-size:11px;font-weight:bold;padding:2px 7px;border-radius:9px;background:var(--fill);color:var(--navy)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;z-index:99;max-width:90%;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.busy{position:fixed;inset:0;background:rgba(11,42,91,.55);z-index:98;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold;font-size:16px;text-align:center;padding:20px}
+.cover-photo{max-width:100%;max-height:220px;border-radius:8px;display:block;margin:6px 0}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.diff pre{white-space:pre-wrap;font:13px Arial;background:var(--fill);padding:8px;border-radius:6px;margin:0}
+@media (max-width:560px){.diff{grid-template-columns:1fr}.pc img{width:84px;height:112px}}
+#print{display:none}
+@media print{
+  body{background:#fff}
+  header.top,.steps,main,.toast,.busy{display:none!important}
+  #print{display:block}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <button id="backBtn" hidden aria-label="Back">&#8592;</button>
+  <h1 id="title">Cathelco Service Reports</h1>
+  <span id="net" class="online">online</span>
+  <button id="settingsBtn" aria-label="Settings">&#9881;</button>
+</header>
+<nav class="steps" id="steps" hidden></nav>
+<main id="main"></main>
+<div id="print"></div>
+<input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+<input type="file" id="galInput" accept="image/*" multiple hidden>
+<input type="file" id="importInput" accept=".json,application/json" hidden>
+<script src="template.js"></script>
+<script src="zip.js"></script>
+<script src="report-core.js"></script>
+<script src="docx-build.js"></script>
+<script src="print-view.js"></script>
+<script src="app-data.js"></script>
+<script src="app-store.js"></script>
+<script src="app.js"></script>
+<script src="app-steps.js"></script>
+<script src="app-events.js"></script>
+</body>
+</html>

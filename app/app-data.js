@@ -1,0 +1,197 @@
+/* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
+(function (g) {
+  const N = '–';
+
+  const JOB_TYPES = {
+    DD: { label: 'Dry Dock', attendance: 'Installation and inspection' },
+    RCV: { label: 'Recommission (RCV)', attendance: 'Recommissioning' },
+    INS: { label: 'Inspection', attendance: 'Inspection' },
+  };
+  const ATTENDANCE_OPTIONS = ['Installation and inspection', 'Dry dock inspection', 'Recommissioning', 'Commissioning', 'Inspection', 'Pre-docking inspection', 'Diver change', 'Service (health check)', 'Fault finding', 'Survey'];
+
+  // Photo sections, in report order. "row" = photo + caption row; "index" = Photograph Index grid.
+  const PHOTO_SECTIONS = {
+    DD: [
+      { key: 'iccp_unit', label: 'ICCP control unit', hint: 'Panel open, terminations, fuses', titles: ['ICCP Control Unit', 'ICCP control unit internals'] },
+      { key: 'dock_bottom', label: 'Dock bottom inspection', hint: 'Anodes, shields, reference cells as found', titles: ['ICCP anodes', 'Port anode', 'Starboard anode', 'Reference cells', 'Dielectric shield'] },
+      { key: 'replacement', label: 'Hull equipment replacement', hint: 'Removal and new equipment fitted (skip if none)', titles: ['Disc anode removal', 'Anode removal', 'New anodes installed', 'New reference cells', 'Dielectric shield applied'] },
+      { key: 'cofferdams', label: 'Cofferdams / junction boxes', hint: 'Inside each cofferdam, connections, gaskets', titles: ['Anode cofferdams', 'Reference cell cofferdams', 'Junction boxes'] },
+      { key: 'undocking', label: 'Undocking tests', hint: 'Meter readings on the hull equipment cables', titles: ['Resistance checks', 'Insulation test'] },
+      { key: 'mgps_unit', label: 'MGPS control unit', hint: 'Panel, settings, terminations', titles: ['MGPS Control Unit'] },
+      { key: 'mgps_inspection', label: 'MGPS inspection', hint: 'Anodes in sea chests / strainers', titles: ['Port main engine', 'Starboard main engine', 'Sea chest anodes', 'Strainer anodes'] },
+      { key: 'additional', label: 'Additional pictures', hint: 'Anything else, with your own caption', titles: [] },
+    ],
+    RCV: [
+      { key: 'iccp_unit', label: 'ICCP control unit', hint: 'Shown in the System Description', titles: ['ICCP Control Unit'] },
+      { key: 'mgps_unit', label: 'MGPS control unit', hint: 'Shown in the System Description', titles: ['MGPS Control Unit'] },
+      { key: 'testing', label: 'Testing (Photograph Index)', hint: 'Meter readings, displays', titles: ['Reference cell voltage tests', 'Anode voltage tests', 'Load share tests', 'Resistance checks', 'Mains input voltage', 'Earth continuity checks', 'Automatic mode display', 'Manual mode display', 'System alarm'] },
+      { key: 'cofferdams', label: 'Cofferdams (Photograph Index)', hint: '', titles: ['Anode cofferdams inspected', 'Reference cell cofferdams', 'Junction boxes'] },
+      { key: 'cellplot', label: 'Cell plot (Photograph Index)', hint: '', titles: [`Cell plot ${N} system OFF`, `Cell plot ${N} system ON`] },
+      { key: 'mgps_inspection', label: 'MGPS (Photograph Index)', hint: '', titles: ['MGPS anodes', 'MGPS unit settings'] },
+      { key: 'additional', label: 'Other (Photograph Index)', hint: 'Custom caption', titles: ['Hull equipment locations (general arrangement)', 'Reference cell location', 'Shaft earthing'] },
+    ],
+  };
+  PHOTO_SECTIONS.INS = PHOTO_SECTIONS.RCV;
+
+  const QUICK_CAPTIONS = [
+    'No water ingress, cables secure',
+    'Ample life remaining',
+    'Wearing evenly and correctly',
+    'Securely mounted, and all conductors correctly terminated',
+    'Good condition',
+    'Minimal pitting and wear',
+    'Dielectric shield intact',
+    'Coated in marine growth',
+    'Requires replacement',
+    'To be replaced in service when required',
+    'Gaskets to be replaced by the crew',
+  ];
+
+  const STANDARD_RECS = (weeks) => [
+    `Leave the ICCP system switched off for ${weeks} weeks after undocking to allow the hull to depolarise and the paint systems to fully cure. After this period, it is recommended that we attend to commission and calibrate the system.`,
+    'Observe the MGPS “in use / out of use” settings stated in the manual for maximum anode life.',
+    'Always refer to the system manuals before operating the systems.',
+  ];
+
+  function defaultText(type, inc) {
+    const iccp = inc.iccp, mgps = inc.mgps;
+    if (type === 'DD') {
+      return {
+        purpose: ['The vessel entered dry dock for periodic maintenance and repairs. The purpose of this attendance was to:',
+          iccp && '- Inspect all relevant areas of the ICCP system, including the hull equipment and cofferdams.',
+          iccp && '- Test and inspect the control unit, including undocking resistance checks of all hull equipment.',
+          mgps && '- Inspect the MGPS anodes and control unit.',
+          '- Report all findings.'].filter(Boolean).join('\n'),
+        findings: 'On arrival, I was introduced to the Chief Engineer, who reported no issues or alarms with either system.\nAfter reviewing all logs and manuals, I was shown around the vessel to the relevant locations. My initial summary of each system is below.',
+        findingsIccp: '', findingsMgps: '', findingsOther: '',
+        iccpDesc: '',
+        dockBottom: 'A dock bottom inspection was carried out to assess the physical condition of the hull equipment.',
+        dockBottomNote: '',
+        replacement: '', replacementNote: '',
+        cofferdams: '', cofferdamsNote: '',
+        undocking: 'All anode and reference electrode cables showed a good resistance value, indicating that none of the equipment is grounded.',
+        mgpsDesc: mgps ? '- The expected life span of these anodes is 2 years, depending on use. Please observe the “in use / out of use” settings stated in the manual for maximum life span.' : '',
+        mgpsInspection: '', mgpsInspectionNote: '',
+        conclusion: '',
+        recommendations: STANDARD_RECS(4).filter((r, i) => (i === 0 ? iccp : i === 1 ? mgps : true)).map((r) => '- ' + r).join('\n'),
+      };
+    }
+    const rcv = type === 'RCV';
+    return {
+      purpose: [rcv ? 'The purpose of this attendance was to:' : 'The purpose of this attendance was to:',
+        iccp && `- Carry out a full range of system ‘wet checks’, testing voltage, current, load, alarms, and automatic and manual modes.`,
+        iccp && '- Inspect the control unit and all wiring.',
+        iccp && '- Inspect all accessible cofferdams.',
+        iccp && '- Carry out a cell plot with the system OFF and ON.',
+        mgps && '- Inspect the MGPS control unit and anode outputs.',
+        '- Report all findings.'].filter(Boolean).join('\n'),
+      findings: 'On arrival, I met the Chief Engineer and ETO, who reported no issues or alarms with the systems.\nAdditional wet checks and inspections were then carried out, as detailed in the following sections.',
+      findingsIccp: '', findingsMgps: '', findingsOther: '',
+      iccpDesc: '', mgpsDesc: '',
+      testing: '',
+      autoMode: '',
+      manualMode: 'The reference cell values are correctly influenced by the output current.',
+      loadShare: 'The load is shared evenly between the anodes.',
+      alarm: 'With the system set manually above the alarm setting, the over-protection alarm triggered correctly after 15 minutes.',
+      cofferdams: 'All accessible cofferdams are free from water ingress, with secure and undamaged cables.',
+      mgpsInspection: '',
+      cellPlot: 'These results demonstrate that the output current is adequately influencing the hull potential.',
+      conclusion: '',
+      recommendations: STANDARD_RECS(4).slice(mgps ? 1 : 2).map((r) => '- ' + r).join('\n'),
+    };
+  }
+
+  // Text sections shown on the Text step, per job type: [key, label, hint]
+  const TEXT_SECTIONS = {
+    DD: [
+      ['purpose', 'Purpose of Attendance', ''],
+      ['findings', 'Findings on Arrival – intro', ''],
+      ['findingsIccp', 'Findings – ICCP', 'Bullets with "- "'],
+      ['findingsMgps', 'Findings – MGPS', ''],
+      ['findingsOther', 'Findings – other systems', 'Start a sub-heading with "## ", e.g. "## Shaft earthing"'],
+      ['iccpDesc', 'ICCP System Description – notes', 'Shown under the equipment tables'],
+      ['dockBottom', 'Dock Bottom Inspection', ''],
+      ['dockBottomNote', 'Dock Bottom – Note callout (after photos)', 'e.g. All ICCP hull equipment to be replaced.'],
+      ['replacement', 'Hull Equipment Replacement', 'Leave empty with no photos to omit the section'],
+      ['cofferdams', 'Cofferdams', ''],
+      ['undocking', 'Undocking Tests – comments', ''],
+      ['mgpsDesc', 'MGPS System Description – notes', ''],
+      ['mgpsInspection', 'MGPS Inspection', ''],
+      ['conclusion', 'Conclusion', ''],
+      ['recommendations', 'Recommendations', ''],
+    ],
+    RCV: [
+      ['purpose', 'Purpose of Attendance', ''],
+      ['iccpDesc', 'ICCP System Description – notes', ''],
+      ['mgpsDesc', 'MGPS System Description – notes', ''],
+      ['findings', 'Findings on Arrival – intro', ''],
+      ['findingsIccp', 'Findings – ICCP', ''],
+      ['findingsMgps', 'Findings – MGPS', ''],
+      ['findingsOther', 'Findings – other systems', 'Start a sub-heading with "## "'],
+      ['testing', 'System testing – comments', 'Shown after the earth continuity table'],
+      ['autoMode', 'Automatic mode – comments', ''],
+      ['manualMode', 'Manual mode – comments', ''],
+      ['loadShare', 'Load share – comments', ''],
+      ['alarm', 'System alarm', ''],
+      ['cofferdams', 'Cofferdams (and junction boxes)', ''],
+      ['mgpsInspection', 'MGPS Inspection', ''],
+      ['cellPlot', 'Cell plot – comments', ''],
+      ['conclusion', 'Conclusion', ''],
+      ['recommendations', 'Recommendations', ''],
+    ],
+  };
+  TEXT_SECTIONS.INS = TEXT_SECTIONS.RCV;
+
+  function newTests(type) {
+    const RC = g.ReportCore;
+    if (type === 'DD') return { undocking: [{ group: 'AFT', rows: [] }] };
+    return {
+      checklist: RC.CHECKLIST.map((c) => ({ q: c.q, a: c.def })),
+      refCount: 2,
+      mains: ['A ' + N + ' B', 'A ' + N + ' C', 'B ' + N + ' C', 'A ' + N + ' G', 'B ' + N + ' G', 'C ' + N + ' G'].map((m) => ({ m, v: '' })),
+      backEmf: [{ n: '1', emf: '', res: 'O.L.' }, { n: '2', emf: '', res: 'O.L.' }],
+      refCells: [{ n: '1', pot: '', res: 'O.L.' }, { n: '2', pot: '', res: 'O.L.' }],
+      earth: ['Negative terminal to ground', 'Enclosure earth to ground', 'Reference cell screen to earth'].map((m) => ({ m, v: '< 0.2' })),
+      auto: { output: '', current: '', voltage: '', refs: ['', ''] },
+      manual: [0, 5, 10, 15, 20].map((pct) => ({ pct, v: '', a: '', refs: ['', ''] })),
+      loadShare: [{ n: 'Anode 1', a: '' }, { n: 'Anode 2', a: '' }],
+      cellPlot: { electrode: 'Zinc', rows: ['Forward', 'Midships', 'Aft'].map((pos) => ({ pos, pOff: '', pOn: '', sOff: '', sOn: '' })) },
+    };
+  }
+
+  function newJob(type, settings) {
+    const inc = { iccp: true, mgps: true };
+    return {
+      id: 'job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      created: new Date().toISOString(),
+      updated: new Date().toISOString(),
+      type,
+      vessel: { name: '', imo: '' },
+      dateStart: new Date().toISOString().slice(0, 10),
+      dateEnd: '',
+      cover: { customer: '', systems: 'ICCP and MGPS', engineer: settings.engineer || 'Sam Weatherall', location: '', attendanceType: JOB_TYPES[type].attendance, yourRef: '', caRef: '' },
+      include: inc,
+      iccpUnits: [{ title: 'ICCP UNIT 1', fields: [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] }],
+      hullEquipment: [['Anode 1 ' + N + ' 2', '', ''], ['Reference electrode 1 ' + N + ' 2', 'Push-in', 'Zinc']],
+      ancillary: [],
+      mgpsUnits: [{ title: 'MGPS UNIT 1', fields: [['Panel location', ''], ['Input', ''], ['Panel type', ''], ['Serial no.', '']] }],
+      mgpsAnodes: [['MG 1 ' + N + ' 2', 'Copper'], ['TC 1 ' + N + ' 2', 'Aluminium']],
+      spares: [],
+      text: defaultText(type, inc),
+      tests: newTests(type),
+      photos: [],
+      vesselPhotoId: null,
+      signoff: {},
+      unconfirmed: [],
+    };
+  }
+
+  const SIGNOFF_FIELDS = [
+    ['customer', 'Customer'], ['vessel', 'Vessel'], ['yard', 'Yard / address'], ['system', 'System'], ['date', 'Date'],
+    ['poNo', 'PO no.'], ['caRef', 'Cathelco CA ref'], ['attendanceTicks', 'Attendance type (ticked)'],
+    ['workUndertaken', 'Work undertaken', true], ['comments', 'Comments / recommendations', true], ['spares', 'Spares used', true],
+    ['days', 'No. of days'], ['attendanceDates', 'Attendance dates'], ['customerName', 'Customer name'], ['customerRank', 'Rank'],
+  ];
+
+  g.AppData = { JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
+})(typeof window !== 'undefined' ? window : globalThis);

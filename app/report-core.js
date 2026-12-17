@@ -1,0 +1,226 @@
+/* Shared report logic: value formatting, dates, checklist definitions, range checks and warnings.
+   Runs in the browser and in Node (for testing). */
+(function (g) {
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const NDASH = '–';
+  const MINUS = '−';
+
+  // ---------- Dates ----------
+  function parseISO(s) {
+    if (!s) return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  }
+  /** "3 – 5 December 2026", "30 September – 2 October 2026", "28 December 2026 – 2 January 2027" */
+  function formatDateRange(start, end) {
+    const a = parseISO(start), b = parseISO(end) || a;
+    if (!a) return '';
+    const d = (x) => x.getUTCDate(), mo = (x) => MONTHS[x.getUTCMonth()], y = (x) => x.getUTCFullYear();
+    if (+a === +b) return `${d(a)} ${mo(a)} ${y(a)}`;
+    if (y(a) !== y(b)) return `${d(a)} ${mo(a)} ${y(a)} ${NDASH} ${d(b)} ${mo(b)} ${y(b)}`;
+    if (a.getUTCMonth() !== b.getUTCMonth()) return `${d(a)} ${mo(a)} ${NDASH} ${d(b)} ${mo(b)} ${y(b)}`;
+    return `${d(a)} ${NDASH} ${d(b)} ${mo(a)} ${y(a)}`;
+  }
+  function daysInclusive(start, end) {
+    const a = parseISO(start), b = parseISO(end) || a;
+    if (!a) return null;
+    return Math.round((b - a) / 86400000) + 1;
+  }
+  function monthYear(start) {
+    const a = parseISO(start);
+    return a ? `${MONTHS[a.getUTCMonth()].slice(0, 3)} ${a.getUTCFullYear()}` : '';
+  }
+
+  // ---------- Values and units ----------
+  function cleanNum(s) { return String(s == null ? '' : s).trim(); }
+  /** Parses a reading into {num, op, ol} — num in base unit of the given unit system. */
+  function parseReading(v) {
+    const s = cleanNum(v).replace(/−/g, '-').replace(/,/g, '.');
+    if (!s) return { empty: true };
+    if (/^o\.?\s*l\.?$/i.test(s) || /open/i.test(s)) return { ol: true };
+    const m = /^([<>≤≥]?)\s*(-?\d*\.?\d+)\s*(k|M|m)?\s*(Ω|ohms?|V|A|mV|%)?/i.exec(s);
+    if (!m) return { text: s };
+    let num = parseFloat(m[2]);
+    const pre = m[3];
+    if (pre === 'k') num *= 1e3; else if (pre === 'M') num *= 1e6;
+    return { op: m[1] || '', num, raw: s };
+  }
+  /** Adds the unit with a space and a proper minus sign: ("-850","mV") -> "−850 mV". Leaves text and O.L. alone. */
+  function withUnit(v, unit) {
+    let s = cleanNum(v);
+    if (!s) return '';
+    if (/^o\.?\s*l\.?$/i.test(s)) return 'O.L.';
+    s = s.replace(/^-/, MINUS).replace(/^([<>])\s*/, '$1 ');
+    if (/^[<>]?\s*[−-]?\d*\.?\d+$/.test(s)) return unit ? `${s} ${unit}` : s;
+    // number already followed by unit without space, e.g. "440V"
+    s = s.replace(/^([<>]\s)?([−-]?\d*\.?\d+)\s*(kΩ|MΩ|Ω|mV|V|A|%)$/i, (all, op, n, u) => `${op || ''}${n} ${u}`);
+    return s;
+  }
+  function resistanceText(v) { return withUnit(v, 'Ω'); }
+
+  // ---------- RCV / Inspection checklist (17 questions) ----------
+  const CHECKLIST = [
+    { q: 'System manufacturer', def: 'Cathelco' },
+    { q: 'Serial number', def: '' },
+    { q: 'System size', def: '' },
+    { q: 'System set point', def: '180 mV' },
+    { q: 'Type of reference cell', def: 'Zinc' },
+    { q: 'Area sailing in', def: 'Worldwide' },
+    { q: 'Is the vessel fitted with sacrificial anodes?', def: 'Yes ' + NDASH + ' thrusters / rudder' },
+    { q: 'Have any repairs or modifications been carried out?', def: 'No', bad: /^yes/i },
+    { q: 'When is the next scheduled dry docking?', def: '' },
+    { q: 'Is the panel secure?', def: 'Yes', bad: /^no/i },
+    { q: 'Is the panel damaged in any way?', def: 'No', bad: /^yes/i },
+    { q: 'Check fuses ' + NDASH + ' have any fuses blown?', def: 'No', bad: /^yes/i },
+    { q: 'Are there any loose connections in internal wiring?', def: 'No', bad: /^yes/i },
+    { q: 'Are the mains input connections secure?', def: 'Yes', bad: /^no/i },
+    { q: 'Are the anode connections secure?', def: 'Yes', bad: /^no/i },
+    { q: 'Are the reference cell connections secure?', def: 'Yes', bad: /^no/i },
+    { q: 'Is there evidence of water ingress in cofferdams?', def: 'No', bad: /^yes/i },
+  ];
+
+  const CELL_LEVELS = {
+    Zinc: { ideal: 220, under: 400, over: -50 },
+    Silver: { ideal: -850, under: -650, over: -1150 },
+  };
+  /** 'ideal' | 'under' | 'over' | null */
+  function classifyPotential(v, electrode) {
+    const L = CELL_LEVELS[electrode] || CELL_LEVELS.Zinc;
+    const r = parseReading(v);
+    if (r.num == null) return null;
+    if (r.num >= L.under) return 'under';
+    if (r.num <= L.over) return 'over';
+    return 'ok';
+  }
+
+  // ---------- Range checks used both for warnings and red text ----------
+  /** Earth / negative terminal / screen continuity should be < 0.2 Ω. Returns null if OK, else message. */
+  function earthProblem(v) {
+    const s = cleanNum(v);
+    if (!s) return null;
+    if (s.includes('>')) return `"${s}" entered ${NDASH} earth continuity should read < 0.2 Ω (did you mean "<"?)`;
+    const r = parseReading(s);
+    if (r.ol) return 'O.L. on an earth continuity check means no earth path';
+    if (r.num != null && r.op !== '<' && r.num >= 0.2) return `${s} Ω is not below 0.2 Ω`;
+    return null;
+  }
+  /** Anode / reference cell cable insulation: O.L. is good; below 1 MΩ is suspicious. */
+  function insulationProblem(v) {
+    const s = cleanNum(v);
+    if (!s) return null;
+    const r = parseReading(s);
+    if (r.ol) return null;
+    if (r.num != null && r.num < 1e6) return `${s} is a low insulation reading (O.L. or MΩ expected) ${NDASH} possible grounded cable`;
+    return null;
+  }
+  function isEarthRow(label) { return /earth|ground|screen|negative terminal/i.test(label || ''); }
+
+  function nominalVoltage(job) {
+    const u = (job.iccpUnits || [])[0];
+    if (!u) return null;
+    const row = (u.fields || []).find((f) => /^input/i.test(f[0]));
+    const m = row && /(\d{3})\s*V/.exec(row[1] || '');
+    return m ? +m[1] : null;
+  }
+
+  // ---------- Text lint ----------
+  function lintText(name, text, out) {
+    if (!text) return;
+    if (text.includes('!')) out.push({ level: 'warn', where: name, msg: 'Contains an exclamation mark' });
+    const noSpace = text.match(/\b\d+(?:\.\d+)?(?:V|A|Hz|mV|ph|Ω|MΩ|kΩ)\b/g);
+    if (noSpace) out.push({ level: 'warn', where: name, msg: `Units without a space: ${[...new Set(noSpace)].slice(0, 4).join(', ')}` });
+    const abbr = text.match(/\b(stbd|stb|s\/b|p\/s|ps)\b/gi);
+    if (abbr) out.push({ level: 'warn', where: name, msg: `Write Starboard / Port in full (found "${abbr[0]}")` });
+    const us = text.match(/\b(color|colored|analyze|analyzed|organize|organized|meter[s]? long|aluminum|gray|realize|realized)\b/gi);
+    if (us) out.push({ level: 'warn', where: name, msg: `American spelling: ${us[0]}` });
+  }
+
+  /** Returns a list of {level:'error'|'warn'|'info', where, msg}. Never changes the job. */
+  function validate(job) {
+    const out = [];
+    const t = job.tests || {};
+    const v = job.vessel || {};
+    if (!v.name) out.push({ level: 'error', where: 'Job', msg: 'Vessel name missing' });
+    if (v.imo && !/^\d{7}$/.test(String(v.imo).trim())) out.push({ level: 'warn', where: 'Job', msg: `IMO "${v.imo}" is not 7 digits` });
+    if (!job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'Attendance dates missing' });
+    if (job.dateEnd && job.dateStart && job.dateEnd < job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'End date is before start date' });
+    if (!(job.cover || {}).caRef) out.push({ level: 'warn', where: 'Job', msg: 'CA reference missing' });
+
+    // Copied fields not yet confirmed
+    const unconf = (job.unconfirmed || []);
+    if (unconf.length) out.push({ level: 'warn', where: 'Systems', msg: `${unconf.length} field(s) copied from the vessel record are not confirmed yet (marked "check me")` });
+
+    // Same serial on ICCP and MGPS
+    const serialOf = (units) => (units || []).map((u) => ((u.fields || []).find((f) => /serial/i.test(f[0])) || [])[1]).filter(Boolean).map((s) => s.trim().toUpperCase());
+    const iS = serialOf(job.iccpUnits), mS = serialOf(job.mgpsUnits);
+    if (job.include?.iccp && job.include?.mgps) for (const s of iS) if (mS.includes(s)) out.push({ level: 'warn', where: 'Systems', msg: `Same serial number "${s}" on ICCP and MGPS units ${NDASH} check (copied template?)` });
+
+    // Days billed vs attendance dates
+    const days = daysInclusive(job.dateStart, job.dateEnd);
+    const so = job.signoff || {};
+    if (so.days && days && +so.days !== days) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off sheet says ${so.days} day(s) but the attendance dates cover ${days} day(s)` });
+    if (so.attendanceDates && job.dateStart) {
+      const nums = (so.attendanceDates.match(/\d{1,2}/g) || []).map(Number);
+      const a = parseISO(job.dateStart), b = parseISO(job.dateEnd) || a;
+      if (nums.length && !nums.includes(a.getUTCDate())) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off attendance dates "${so.attendanceDates}" do not include the start day ${a.getUTCDate()}` });
+      else if (nums.length > 1 && !nums.includes(b.getUTCDate())) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off attendance dates "${so.attendanceDates}" do not include the end day ${b.getUTCDate()}` });
+    }
+    if (so.vessel && v.name && so.vessel.trim().toUpperCase() !== v.name.trim().toUpperCase()) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off vessel "${so.vessel}" differs from job vessel "${v.name}"` });
+    if (so.caRef && job.cover?.caRef && so.caRef.replace(/\D/g, '') !== String(job.cover.caRef).replace(/\D/g, '')) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off CA ref "${so.caRef}" differs from job CA ref "${job.cover.caRef}"` });
+
+    // Undocking tests
+    for (const grp of t.undocking || []) for (const r of grp.rows || []) {
+      const p = isEarthRow(r.no) || /n\/a/i.test(r.type || '') ? earthProblem(r.value) : insulationProblem(r.value);
+      if (p) out.push({ level: 'error', where: 'Undocking tests', msg: `${r.no}: ${p}` });
+    }
+    // RCV tests
+    for (const r of t.earth || []) { const p = earthProblem(r.v); if (p) out.push({ level: 'error', where: 'Earth continuity', msg: `${r.m}: ${p}` }); }
+    for (const r of t.backEmf || []) { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: 'Anode back EMF', msg: `Anode ${r.n}: ${p}` }); }
+    for (const r of t.refCells || []) { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: 'Reference cells', msg: `Ref. cell ${r.n}: ${p}` }); }
+    const nom = nominalVoltage(job);
+    if (nom) for (const r of t.mains || []) {
+      if (/g$/i.test((r.m || '').trim())) continue;
+      const n = parseReading(r.v).num;
+      if (n != null && Math.abs(n - nom) / nom > 0.1) out.push({ level: 'warn', where: 'Mains input', msg: `${r.m} = ${n} V is more than 10 % from the ${nom} V nominal input` });
+    }
+    if ((t.manual || []).length >= 2) {
+      const first = t.manual[0], last = t.manual[t.manual.length - 1];
+      (first.refs || []).forEach((x, i) => {
+        const a = parseReading(x).num, b = parseReading((last.refs || [])[i]).num;
+        if (a != null && b != null && b >= a) out.push({ level: 'warn', where: 'Manual mode', msg: `Ref. cell ${i + 1} did not fall as output increased (${x} → ${last.refs[i]} mV)` });
+      });
+    }
+    const loads = (t.loadShare || []).map((r) => parseReading(r.a).num).filter((n) => n != null && n > 0);
+    if (loads.length > 1) {
+      const mx = Math.max(...loads), mn = Math.min(...loads);
+      if ((mx - mn) / mx > 0.3) out.push({ level: 'info', where: 'Load share', msg: 'Load share differs by more than 30 % between anodes ' + NDASH + ' mention it in the findings' });
+    }
+    const cp = t.cellPlot;
+    if (cp && cp.rows) for (const r of cp.rows) for (const k of ['pOff', 'pOn', 'sOff', 'sOn']) {
+      const c = classifyPotential(r[k], cp.electrode);
+      if (c === 'under' || c === 'over') out.push({ level: 'info', where: 'Cell plot', msg: `${r.pos} ${k.startsWith('p') ? 'Port' : 'Starboard'} ${k.endsWith('On') ? 'ON' : 'OFF'}: ${r[k]} mV indicates ${c}-protection` });
+    }
+    (t.checklist || []).forEach((c, i) => {
+      const d = CHECKLIST[i];
+      if (d && d.bad && d.bad.test(c.a || '')) out.push({ level: 'info', where: 'Checklist', msg: `"${d.q}" answered "${c.a}" ${NDASH} make sure the findings explain this` });
+    });
+
+    // Photos
+    const photos = job.photos || [];
+    if (!photos.length) out.push({ level: 'warn', where: 'Photos', msg: 'No photos taken yet' });
+    for (const p of photos) if (!p.title && !p.caption) out.push({ level: 'warn', where: 'Photos', msg: `A photo in "${p.section}" has no title or caption` });
+    if (!job.vesselPhotoId) out.push({ level: 'warn', where: 'Vessel photo', msg: 'No vessel photo on the cover' });
+
+    // Text
+    for (const [k, val] of Object.entries(job.text || {})) lintText(k, val, out);
+    for (const p of photos) lintText('photo caption', (p.title || '') + ' ' + (p.caption || ''), out);
+    return out;
+  }
+
+  g.ReportCore = {
+    MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
+    formatDateRange, daysInclusive, monthYear, parseISO,
+    parseReading, withUnit, resistanceText, classifyPotential,
+    earthProblem, insulationProblem, isEarthRow, validate, lintText,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

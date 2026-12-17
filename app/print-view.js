@@ -1,0 +1,176 @@
+/* Print / "Save as PDF" view of the report. Mirrors the .docx layout in HTML so Android's print dialog can save a PDF. */
+(function (g) {
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const rich = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b class="nv">$1</b>').replace(/([\w.+-]+@[\w-]+\.[\w.]+)/g, '<b class="nv">$1</b>');
+
+  const CSS = `
+  @page{size:A4;margin:8mm 0 6mm 0;@bottom-right{content:counter(page);color:#3E8ED0;font:10pt Arial;margin-right:12mm}}
+  #print,#print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print{font:10pt/1.32 Arial,Helvetica,sans-serif;color:#1E2633}
+  #print table.page{width:100%;border-collapse:collapse}
+  #print table.page>thead td{height:27mm;vertical-align:top;padding:4mm 0 0 6mm}
+  #print table.page>thead img{height:21mm}
+  #print table.page>tfoot td{height:24mm;text-align:center;vertical-align:bottom}
+  #print table.page>tfoot img{width:118mm}
+  #print .body{padding:0 25.4mm}
+  #print h1{font-size:14pt;color:#0B2A5B;border-bottom:1pt solid #3E8ED0;padding-bottom:2pt;margin:12pt 0 8pt;break-after:avoid}
+  #print h2{font-size:11pt;color:#3E8ED0;margin:10pt 0 5pt;break-after:avoid}
+  #print .pb{break-before:page}
+  #print p{margin:0 0 7pt}
+  #print ul{margin:0 0 7pt;padding-left:18pt;list-style:none}
+  #print li{margin:0 0 4pt;position:relative}
+  #print li:before{content:'\\25AA';color:#3E8ED0;position:absolute;left:-12pt}
+  #print .nv{color:#0B2A5B}
+  #print .title{font-size:24pt;font-weight:bold;color:#0B2A5B;margin:0}
+  #print .sub{font-size:10pt;font-weight:bold;color:#3E8ED0;border-bottom:1.5pt solid #0B2A5B;padding-bottom:5pt;margin:0 0 14pt}
+  #print table.t{width:100%;border-collapse:collapse;margin:0 0 10pt;break-inside:avoid;font-size:9pt}
+  #print table.t td,#print table.t th{border:.5pt solid #C9D4E2;padding:3.5pt 6pt;text-align:left;vertical-align:middle}
+  #print table.t .bar td{background:#0B2A5B;color:#fff;font-weight:bold;font-size:9.5pt}
+  #print table.t th{background:#EEF3F9;color:#0B2A5B;font-size:8.5pt}
+  #print table.t td.k{background:#EEF3F9;color:#0B2A5B;font-weight:bold}
+  #print table.t .c{text-align:center}
+  #print .red{color:#C00000;font-weight:bold}
+  #print .ideal{background:#E3F3E6}#print .bad{background:#FBE4E4}
+  #print .prow{display:flex;border:.5pt solid #C9D4E2;margin:0 0 10pt;break-inside:avoid}
+  #print .prow .ph{width:44%;padding:5pt 6pt;display:flex;align-items:center;justify-content:center;border-right:.5pt solid #C9D4E2}
+  #print .prow .ph img{max-width:51.6mm;max-height:68.8mm}
+  #print .prow .cap{flex:1;border-left:2.2pt solid #3E8ED0;padding:8pt 10pt;font-size:9.5pt}
+  #print .prow .cap b{display:block;color:#0B2A5B;font-size:10pt;margin-bottom:5pt}
+  #print .prow .cap p{margin:0 0 5pt}
+  #print .note{background:#EEF3F9;border-left:3pt solid #3E8ED0;padding:7pt 12pt;margin:0 0 10pt;font-size:9.5pt}
+  #print .ol{font-style:italic;color:#5F6B7A;font-size:8.5pt;margin:-6pt 0 7pt}
+  #print .grid{display:grid;grid-template-columns:1fr 1fr;gap:6pt 0;break-inside:avoid;margin-bottom:8pt}
+  #print .grid figure,#print .wide{margin:0;text-align:center;padding:6pt}
+  #print .grid img{max-width:59.8mm;max-height:79.6mm}
+  #print .wide img{max-width:150mm;max-height:100mm}
+  #print figcaption{font-weight:bold;color:#0B2A5B;font-size:9pt;margin-top:4pt}
+  #print figcaption span{color:#3E8ED0}
+  #print .cover-img{text-align:center;margin-top:14pt}#print .cover-img img{max-width:159mm;max-height:116mm}`;
+
+  function blocks(text) {
+    if (!text || !String(text).trim()) return '';
+    let out = '', list = [];
+    const flush = () => { if (list.length) { out += `<ul>${list.map((l) => `<li>${rich(l)}</li>`).join('')}</ul>`; list = []; } };
+    for (const raw of String(text).split(/\r?\n/)) {
+      const l = raw.trim(); if (!l) continue;
+      if (/^[-•*▪]\s+/.test(l)) { list.push(l.replace(/^[-•*▪]\s+/, '')); continue; }
+      flush();
+      if (/^##\s*/.test(l)) out += `<h2>${esc(l.replace(/^##\s*/, ''))}</h2>`;
+      else if (/^note:/i.test(l)) out += note(l.replace(/^note:\s*/i, ''));
+      else if (/^\d+[.)]\s+/.test(l)) { const m = /^(\d+)[.)]\s+(.*)$/.exec(l); out += `<p style="padding-left:18pt;text-indent:-14pt"><b style="color:#3E8ED0">${m[1]}.</b>&nbsp; ${rich(m[2])}</p>`; }
+      else out += `<p>${rich(l)}</p>`;
+    }
+    flush();
+    return out;
+  }
+  const note = (t) => `<div class="note"><b class="nv">Note:</b>&nbsp; ${rich(t)}</div>`;
+  const kv = (title, pairs) => `<table class="t">${title ? `<tr class="bar"><td colspan="2">${esc(title)}</td></tr>` : ''}${pairs.map(([k, v]) => `<tr><td class="k" style="width:${title ? 35 : 29}%">${esc(k)}</td><td>${esc(v || '–')}</td></tr>`).join('')}</table>`;
+  function dt(title, headers, rows, o = {}) {
+    const n = headers ? headers.length : (rows[0] || []).length;
+    const cell = (v, i, tag = 'td') => {
+      const x = v && typeof v === 'object' ? v : { t: v };
+      const cls = [o.center && o.center.includes(i) ? 'c' : '', x.red ? 'red' : '', x.cls || ''].join(' ');
+      return `<${tag} class="${cls}" ${x.b ? 'style="font-weight:bold"' : ''}>${esc(x.t == null || x.t === '' ? '–' : x.t)}</${tag}>`;
+    };
+    return `<table class="t">${title ? `<tr class="bar"><td colspan="${n}">${esc(title)}</td></tr>` : ''}${headers ? `<tr>${headers.map((h, i) => cell(h, i, 'th')).join('')}</tr>` : ''}${rows.map((r) => `<tr>${r.map((v, i) => cell(v, i)).join('')}</tr>`).join('')}</table>`;
+  }
+
+  function html(job, urls) {
+    const R = g.ReportCore;
+    const t = job.text || {}, tests = job.tests || {}, inc = job.include || { iccp: true, mgps: true }, cov = job.cover || {};
+    const ph = (sec) => (job.photos || []).filter((p) => p.section === sec && urls[p.id]);
+    const prow = (p) => `<div class="prow"><div class="ph"><img src="${urls[p.id].url}"></div><div class="cap"><b>${esc(p.title)}</b>${String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => `<p>${rich(s)}</p>`).join('')}</div></div>`;
+    const prows = (sec) => ph(sec).map(prow).join('');
+    const noteAfter = (k) => (t[k + 'Note'] ? note(t[k + 'Note'].replace(/^note:\s*/i, '')) : '');
+    const res = (label, type, v) => ({ t: R.resistanceText(v), red: !!((R.isEarthRow(label) || /n\/a/i.test(type || '')) ? R.earthProblem(v) : R.insulationProblem(v)) });
+    let o = '';
+    const h1 = (s, pb) => `<h1 class="${pb ? 'pb' : ''}">${esc(s)}</h1>`;
+    const typeTitle = { DD: 'DRY DOCK ATTENDANCE', RCV: 'RECOMMISSIONING VISIT', INS: 'SERVICE ATTENDANCE' }[job.type];
+    const sysTitle = inc.iccp && inc.mgps ? 'ICCP AND MGPS' : inc.iccp ? 'ICCP' : 'MGPS';
+    o += `<p class="title">SERVICE REPORT</p><p class="sub">${esc((job.subtitle || `${typeTitle}  ·  ${sysTitle}`).toUpperCase())}</p>`;
+    o += kv(null, [['Vessel', String((job.vessel || {}).name || '').toUpperCase()], ['Customer', cov.customer], ['Systems', cov.systems], ['Engineer', cov.engineer], ['Date of visit', R.formatDateRange(job.dateStart, job.dateEnd)], ['Location', cov.location], ['Attendance type', cov.attendanceType], ['Your reference', cov.yourRef], ['CA reference', cov.caRef]].filter(([, v]) => v && String(v).trim()));
+    if (job.vesselPhotoId && urls[job.vesselPhotoId]) o += `<div class="cover-img"><img src="${urls[job.vesselPhotoId].url}"></div>`;
+
+    const units = (us) => (us || []).map((u) => kv(u.title, (u.fields || []).filter((f) => f[0]))).join('');
+    const iccpDesc = (pb) => { if (!inc.iccp) return; o += h1('ICCP: System Description', pb) + `<p>${(job.iccpUnits || []).length > 1 ? 'The ICCP systems comprise' : 'The ICCP system comprises'} the following equipment:</p>` + units(job.iccpUnits);
+      const he = (job.hullEquipment || []).filter((r) => r[0]); if (he.length) o += dt('HULL EQUIPMENT', ['Anode / electrode no.', 'Equipment type', 'Size / material'], he);
+      const an = (job.ancillary || []).filter((r) => r[1]); if (an.length) o += dt('ANCILLARY EQUIPMENT', ['Qty', 'Ancillary equipment'], an);
+      o += blocks(t.iccpDesc) + prows('iccp_unit'); };
+    const mgpsDesc = () => { if (!inc.mgps) return; o += h1('MGPS: System Description') + '<p>The MGPS comprises the following equipment:</p>' + units(job.mgpsUnits);
+      const an = (job.mgpsAnodes || []).filter((r) => r[0]); if (an.length) o += dt('MGPS ANODES', ['Anode no.', 'Equipment type'], an);
+      o += blocks(t.mgpsDesc) + prows('mgps_unit'); };
+    const findings = () => { o += h1('Findings on Arrival') + blocks(t.findings);
+      if (inc.iccp && t.findingsIccp) o += '<h2>ICCP</h2>' + blocks(t.findingsIccp);
+      if (inc.mgps && t.findingsMgps) o += '<h2>MGPS</h2>' + blocks(t.findingsMgps);
+      o += blocks(t.findingsOther); };
+    const spares = () => { const sp = (job.spares || []).filter((r) => r[1]); if (sp.length) o += h1('Spares Used') + dt('SPARES USED', ['Qty', 'Description'], sp); };
+    const closing = (pb) => { o += h1('Conclusion', pb) + blocks(t.conclusion) + h1('Recommendations') + blocks(t.recommendations) + `<p style="margin-top:8pt">Please contact <b class="nv">service@cathelco.com</b> for any further spares or service.</p>`; };
+
+    o += h1('Purpose of Attendance', true) + blocks(t.purpose);
+    if (job.type === 'DD') {
+      findings(); iccpDesc(true);
+      if (inc.iccp) {
+        if (t.dockBottom || ph('dock_bottom').length) o += h1('Dock Bottom Inspection') + blocks(t.dockBottom) + prows('dock_bottom') + noteAfter('dockBottom');
+        if (t.replacement || ph('replacement').length) o += h1('Hull Equipment Replacement', true) + blocks(t.replacement) + prows('replacement') + noteAfter('replacement');
+        if (t.cofferdams || ph('cofferdams').length) o += h1(job.cofferdamTitle || 'Cofferdams') + blocks(t.cofferdams) + prows('cofferdams') + noteAfter('cofferdams');
+        const und = (tests.undocking || []).filter((x) => (x.rows || []).length);
+        if (und.length || ph('undocking').length) {
+          o += h1('ICCP: Undocking Tests') + '<p>Electrical undocking tests were carried out on all hull equipment. Results are shown below.</p>';
+          und.forEach((gr) => { o += dt(gr.group || 'RESULTS', ['Anode / electrode no.', 'Equipment type', 'Resistance'], gr.rows.map((r) => [r.no, r.type || 'N/A', res(r.no, r.type, r.value)])); });
+          o += '<p class="ol">O.L. = reading above meter range.</p>' + blocks(t.undocking) + prows('undocking');
+        }
+      }
+      mgpsDesc();
+      if (inc.mgps && (t.mgpsInspection || ph('mgps_inspection').length)) o += h1('MGPS Inspection') + blocks(t.mgpsInspection) + prows('mgps_inspection') + noteAfter('mgpsInspection');
+      spares(); closing(false);
+      const add = ph('additional'); if (add.length) o += h1('Additional Pictures', true) + add.map(prow).join('');
+    } else {
+      iccpDesc(false); mgpsDesc(); findings();
+      if (inc.iccp) {
+        o += h1('ICCP System Testing');
+        const cl = (tests.checklist || []).map((c, i) => [(R.CHECKLIST[i] || {}).q || c.q, c.a]);
+        if (cl.length) o += dt('SYSTEM CHECKLIST', ['Check', 'Result'], cl);
+        o += '<h2>Unit switched off with cables disconnected</h2>';
+        if ((tests.mains || []).length) o += dt('MAINS INPUT VOLTAGE', ['Measurement', 'Voltage'], tests.mains.map((r) => [r.m, R.withUnit(r.v, 'V')]));
+        if ((tests.backEmf || []).length) o += dt('ANODE BACK EMF', ['Anode', 'Back EMF', 'Resistance'], tests.backEmf.map((r) => [r.n, R.withUnit(r.emf, 'mV'), res('a', 'x', r.res)]));
+        if ((tests.refCells || []).length) o += dt('MEASURED REFERENCE CELL POTENTIAL' + (tests.refCells.length > 1 ? 'S' : ''), ['Reference cell', 'Potential', 'Resistance'], tests.refCells.map((r) => [r.n, R.withUnit(r.pot, 'mV'), res('r', 'x', r.res)]));
+        o += '<p class="ol">O.L. = reading above meter range.</p>';
+        if ((tests.earth || []).length) o += dt('EARTH CONTINUITY', ['Earth check', 'Result'], tests.earth.map((r) => [r.m, { t: R.withUnit(r.v, 'Ω'), red: !!R.earthProblem(r.v) }]));
+        o += blocks(t.testing);
+        const nRef = Math.max(1, +tests.refCount || 2), refH = Array.from({ length: nRef }, (_, i) => `Ref. cell ${i + 1}`);
+        const au = tests.auto || {};
+        o += h1('ICCP System Testing (continued)', true) + '<h2>Automatic mode tests</h2><p>The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:</p>' +
+          dt(null, ['Output', 'Current', 'Voltage', ...refH], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]]) + blocks(t.autoMode) +
+          '<h2>Manual mode tests</h2><p>The system was then switched into manual mode to further test its functionality.</p>' +
+          dt(null, ['System %', 'Voltage', 'Current', ...refH], (tests.manual || []).map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))])) + blocks(t.manualMode);
+        if ((tests.loadShare || []).length) o += '<h2>Load share test at 20 %</h2><p>With the system operating at 20 %, the following loads were recorded at each anode:</p>' + dt(null, ['Anode', 'Load'], tests.loadShare.map((r) => [r.n, R.withUnit(r.a, 'A')])) + blocks(t.loadShare);
+        if (t.alarm) o += '<h2>System alarm</h2>' + blocks(t.alarm);
+        if (t.cofferdams) o += `<h2>${esc(job.cofferdamTitle || 'Cofferdams')}</h2>` + blocks(t.cofferdams);
+      }
+      if (inc.mgps && t.mgpsInspection) o += h1('MGPS Inspection') + blocks(t.mgpsInspection);
+      const cp = tests.cellPlot;
+      if (inc.iccp && cp && (cp.rows || []).some((r) => r.pOff || r.pOn || r.sOff || r.sOn)) {
+        const el = cp.electrode || 'Zinc', L = R.CELL_LEVELS[el] || R.CELL_LEVELS.Zinc;
+        o += h1('Cell Plot: System OFF / ON', true) + `<p>The following readings were taken using a ${el.toLowerCase()} half-cell. This test maps the effectiveness of the system at various points on the vessel. Recommended levels are shown below for reference:</p>` +
+          dt('RECOMMENDED LEVELS', ['Electrode type', 'Ideal protection', 'Under protection', 'Over protection'], [[{ t: el, b: true }, { t: R.withUnit(L.ideal, 'mV'), cls: 'ideal' }, { t: R.withUnit(L.under, 'mV'), cls: 'bad' }, { t: R.withUnit(L.over, 'mV'), cls: 'bad' }]], { center: [1, 2, 3] }) +
+          dt(`CELL PLOT RESULTS (${el.toUpperCase()} HALF-CELL)`, ['Position', 'Port OFF', 'Port ON', 'Stbd OFF', 'Stbd ON'], cp.rows.map((r) => [{ t: r.pos, b: true }, ...['pOff', 'pOn', 'sOff', 'sOn'].map((k) => ({ t: R.withUnit(r[k], 'mV'), b: k.endsWith('On') }))]), { center: [1, 2, 3, 4] }) + blocks(t.cellPlot);
+      }
+      spares(); closing(true);
+      const idx = (job.photos || []).filter((p) => !['iccp_unit', 'mgps_unit'].includes(p.section) && urls[p.id]);
+      if (idx.length) {
+        o += h1('Photograph Index', true);
+        let n = 0, grid = [];
+        const flush = () => { if (grid.length) { o += `<div class="grid">${grid.join('')}</div>`; grid = []; } };
+        for (const p of idx) {
+          n++;
+          const fig = `<img src="${urls[p.id].url}"><figcaption><span>${n}.</span>&nbsp; ${esc(p.title || p.caption)}</figcaption>`;
+          if (urls[p.id].w > urls[p.id].h * 1.15) { flush(); o += `<figure class="wide">${fig}</figure>`; } else { grid.push(`<figure>${fig}</figure>`); if (grid.length === 4) flush(); }
+        }
+        flush();
+      }
+    }
+    return `<style>${CSS}</style><table class="page"><thead><tr><td><img src="logo.png" alt="Cathelco"></td></tr></thead><tfoot><tr><td><img src="footer.png" alt=""></td></tr></tfoot><tbody><tr><td><div class="body">${o}</div></td></tr></tbody></table>`;
+  }
+
+  g.PrintView = { html };
+})(typeof window !== 'undefined' ? window : globalThis);

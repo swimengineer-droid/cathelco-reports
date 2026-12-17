@@ -1,0 +1,385 @@
+/* Cathelco Service Report app — events, actions and start-up. */
+(function () {
+  const A = window.__app, ST = window.__steps;
+  const { S, render, getP, setP, save, saveNow, toast, busy, $ } = A;
+  const { Store, savePhoto, rotatePhoto, photoBytes } = AppStore;
+  const D = AppData, RC = ReportCore;
+  const N = '–';
+  const main = $('#main');
+
+  function remember() { if (S.view === 'job' && S.job) localStorage.setItem('cr-last', JSON.stringify({ id: S.job.id, step: S.step })); else localStorage.removeItem('cr-last'); }
+  function go(step) { S.step = step; remember(); render(); window.scrollTo(0, 0); }
+
+  // ---------- unconfirmed ("check me") bookkeeping ----------
+  function confirmPath(p) { const u = S.job.unconfirmed || []; const i = u.indexOf(p); if (i >= 0) { u.splice(i, 1); return true; } return false; }
+  function reindexUnconfirmed(arrPath, removed) {
+    const pre = arrPath + '.';
+    S.job.unconfirmed = (S.job.unconfirmed || []).flatMap((p) => {
+      if (!p.startsWith(pre)) return [p];
+      const rest = p.slice(pre.length).split('.');
+      const k = +rest[0];
+      if (k === removed) return [];
+      if (k > removed) rest[0] = String(k - 1);
+      return [pre + rest.join('.')];
+    });
+  }
+  function copiedPaths(j) {
+    return ['iccpUnits', 'hullEquipment', 'ancillary', 'mgpsUnits', 'mgpsAnodes'].flatMap((k) => leafPaths(j[k], k))
+      .filter((p) => !/\.title$/.test(p) && !/^(iccpUnits|mgpsUnits)\.\d+\.fields\.\d+\.0$/.test(p));
+  }
+  function leafPaths(obj, base) {
+    if (obj == null || typeof obj !== 'object') return [base];
+    return Object.keys(obj).flatMap((k) => leafPaths(obj[k], `${base}.${k}`));
+  }
+
+  // ---------- input binding ----------
+  main.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.dataset.s != null) { const s = A.settings(); s[el.dataset.s] = el.value.trim(); A.saveSettings(s); return; }
+    const p = el.dataset.b;
+    if (!p || !S.job) return;
+    setP(S.job, p, el.value);
+    if (confirmPath(p)) { const w = el.closest('.chk'); if (w) { w.classList.remove('need'); const t = w.querySelector('.needtag'); if (t) t.remove(); } updateBadge(); }
+    if (el.dataset.check) {
+      const bad = A.problem(el.dataset.check, el.value);
+      const td = el.closest('td'); if (td) { td.classList.toggle('bad', !!bad); td.title = bad || ''; }
+    }
+    if (p === 'dateStart' || p === 'dateEnd') { const d = $('#dateText'); if (d) d.textContent = RC.formatDateRange(S.job.dateStart, S.job.dateEnd) || '–'; }
+    if (p === 'vessel.name' || p === 'vessel.imo') { const m = $('#vesselMatch'); if (m) m.innerHTML = A.vesselMatchHtml(); $('#title').textContent = (S.job.vessel.name || 'New job') + ' · ' + D.JOB_TYPES[S.job.type].label; }
+    save();
+  });
+  main.addEventListener('change', async (e) => {
+    const el = e.target;
+    if (el.dataset.bc) {
+      setP(S.job, el.dataset.bc, el.checked);
+      const inc = S.job.include;
+      if (['ICCP and MGPS', 'ICCP', 'MGPS', ''].includes(S.job.cover.systems)) S.job.cover.systems = inc.iccp && inc.mgps ? 'ICCP and MGPS' : inc.iccp ? 'ICCP' : inc.mgps ? 'MGPS' : '';
+      save(); render(); return;
+    }
+    if (el.dataset.prop != null) { S.signoffProposals[+el.dataset.prop].on = el.checked; return; }
+    const act = el.dataset.actChange;
+    if (!act) return;
+    const t = S.job.tests;
+    if (act === 'movesec') { S.job.photos[+el.dataset.i].section = el.value; ST.normaliseOrder(S.job); }
+    if (act === 'refcount') {
+      const n = +el.value; t.refCount = n;
+      const fit = (a) => { a = a || []; while (a.length < n) a.push(''); return a.slice(0, n); };
+      t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); });
+    }
+    if (act === 'electrode') t.cellPlot.electrode = el.value;
+    if (act === 'weeks') { const s = A.settings(); s.recWeeks = +el.value; A.saveSettings(s); }
+    save(); render();
+  });
+  function updateBadge() { const b = document.querySelector('.steps button[data-step="systems"] .badge'); const n = (S.job.unconfirmed || []).length; if (b) { if (n) b.textContent = n; else b.remove(); } }
+
+  // ---------- header ----------
+  $('#backBtn').onclick = async () => { await saveNow(); S.view = 'home'; S.job = null; remember(); await A.refreshHome(); render(); };
+  $('#settingsBtn').onclick = async () => { await saveNow(); S.view = 'settings'; S.job = null; remember(); render(); storageInfo(); };
+  $('#steps').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b) go(b.dataset.step); });
+
+  // ---------- file inputs ----------
+  function pick(sec, camera) { S.pending = sec; const i = camera ? $('#camInput') : $('#galInput'); i.value = ''; i.click(); }
+  async function onFiles(files) {
+    const sec = S.pending; if (!sec || !files.length || !S.job) return;
+    await busy(`Saving ${files.length} photo(s)…`, async () => {
+      for (const f of files) {
+        const ph = await savePhoto(f, {});
+        S.thumbs[ph.id] = ph.thumb;
+        if (sec === 'vessel') S.job.vesselPhotoId = ph.id;
+        else if (sec === 'signoff') { S.job.signoff = S.job.signoff || {}; S.job.signoff.photoId = ph.id; }
+        else {
+          const def = (D.PHOTO_SECTIONS[S.job.type].find((s) => s.key === sec) || { titles: [] }).titles;
+          const same = S.job.photos.filter((p) => p.section === sec).length;
+          S.job.photos.push({ id: ph.id, section: sec, title: def.length === 1 || (sec.endsWith('_unit') && same === 0) ? def[0] || '' : '', caption: '', w: ph.w, h: ph.h });
+        }
+      }
+      ST.normaliseOrder(S.job);
+      await saveNow();
+    });
+    render();
+  }
+  $('#camInput').onchange = (e) => onFiles([...e.target.files]);
+  $('#galInput').onchange = (e) => onFiles([...e.target.files]);
+  $('#importInput').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
+
+  // ---------- helpers for test pre-fill ----------
+  const heRows = () => (S.job.hullEquipment || []).filter((r) => r[0]);
+  const isRef = (l) => /ref|electrode|cell/i.test(l || '');
+  function anodeNums() { return heRows().filter((r) => !isRef(r[0]) && /anode/i.test(r[0])).flatMap((r) => ST.countFromLabel(r[0])); }
+  function refNums() { return heRows().filter((r) => isRef(r[0])).flatMap((r) => ST.countFromLabel(r[0])); }
+
+  function newFromType(type) {
+    const job = D.newJob(type, A.settings());
+    const w = +(A.settings().recWeeks || 4);
+    if (w !== 4) job.text.recommendations = job.text.recommendations.replace(/for 4 weeks/, `for ${w} weeks`);
+    return job;
+  }
+
+  // ---------- click actions ----------
+  const ACT = {
+    async newjob(b) { const j = newFromType(b.dataset.type); await Store.put('jobs', j); await A.openJob(j.id); remember(); },
+    async open(b) { await A.openJob(b.dataset.id); remember(); },
+    async dupjob(b) {
+      const src = await Store.get('jobs', b.dataset.id);
+      const j = JSON.parse(JSON.stringify(src));
+      j.id = 'job-' + Date.now().toString(36); j.created = j.updated = new Date().toISOString();
+      j.dateStart = new Date().toISOString().slice(0, 10); j.dateEnd = '';
+      j.photos = []; j.signoff = {}; j.cover.caRef = ''; j.cover.yourRef = '';
+      j.tests = D.newTests(j.type);
+      j.unconfirmed = copiedPaths(j).concat(['cover.location', 'cover.customer']);
+      await Store.put('jobs', j); toast('Copied – system details marked "check me", photos, tests, dates and references cleared.'); await A.openJob(j.id);
+    },
+    async deljob(b) {
+      if (!confirm('Delete this job and its photos?')) return;
+      const j = await Store.get('jobs', b.dataset.id);
+      const keep = new Set((await Store.all('vessels')).map((v) => v.vesselPhotoId));
+      for (const id of [...(j.photos || []).map((p) => p.id), j.vesselPhotoId, (j.signoff || {}).photoId]) if (id && !keep.has(id)) await Store.del('photos', id);
+      await Store.del('jobs', j.id); await A.refreshHome();
+    },
+    async delvessel(b) { if (confirm('Delete this vessel record?')) { await Store.del('vessels', b.dataset.key); await A.refreshHome(); } },
+    settype(b) {
+      const t = b.dataset.type; if (t === S.job.type) return;
+      const fam = (x) => (x === 'DD' ? 'DD' : 'R');
+      if (fam(t) !== fam(S.job.type)) {
+        if (!confirm('Change the report layout? The test forms will be reset (text and photos are kept).')) return;
+        S.job.tests = D.newTests(t);
+        const def = D.defaultText(t, S.job.include);
+        for (const k of Object.keys(def)) if (S.job.text[k] == null) S.job.text[k] = def[k];
+        const keys = D.PHOTO_SECTIONS[t].map((s) => s.key);
+        S.job.photos.forEach((p) => { if (!keys.includes(p.section)) p.section = t === 'DD' ? 'additional' : 'testing'; });
+      }
+      if (S.job.cover.attendanceType === D.JOB_TYPES[S.job.type].attendance) S.job.cover.attendanceType = D.JOB_TYPES[t].attendance;
+      S.job.type = t; ST.normaliseOrder(S.job); save(); render();
+    },
+    async loadvessel(b) {
+      const v = await Store.get('vessels', b.dataset.key); const j = S.job;
+      const keys = ['iccpUnits', 'hullEquipment', 'ancillary', 'mgpsUnits', 'mgpsAnodes'];
+      for (const k of keys) j[k] = JSON.parse(JSON.stringify(v[k] || []));
+      j.include = { ...(v.include || j.include) };
+      const un = copiedPaths(j);
+      if (!j.vessel.imo && v.imo) { j.vessel.imo = v.imo; un.push('vessel.imo'); }
+      if (!j.cover.customer && v.customer) { j.cover.customer = v.customer; un.push('cover.customer'); }
+      if (!j.cover.systems && v.systems) j.cover.systems = v.systems;
+      if (!j.vesselPhotoId && v.vesselPhotoId && await Store.get('photos', v.vesselPhotoId)) { j.vesselPhotoId = v.vesselPhotoId; await A.loadThumbs(); }
+      j.unconfirmed = [...new Set([...(j.unconfirmed || []).filter((p) => !keys.some((k) => p.startsWith(k + '.'))), ...un])];
+      save(); toast('System details copied – confirm each "check me" field on the Systems page.'); render();
+    },
+    confirm(b) { confirmPath(b.dataset.p); save(); render(); },
+    confirmall() { if (confirm('Mark every copied field as checked?')) { S.job.unconfirmed = []; save(); render(); } },
+    addrow(b) { const a = getP(S.job, b.dataset.p) || []; a.push(Array(+b.dataset.n).fill('')); setP(S.job, b.dataset.p, a); save(); render(); },
+    addobj(b) { const a = getP(S.job, b.dataset.p) || []; a.push(JSON.parse(b.dataset.tpl)); setP(S.job, b.dataset.p, a); save(); render(); },
+    delrow(b) { const a = getP(S.job, b.dataset.p); const i = +b.dataset.i; a.splice(i, 1); reindexUnconfirmed(b.dataset.p, i); save(); render(); },
+    addfield(b) { getP(S.job, b.dataset.p).push(['', '']); save(); render(); },
+    addunit(b) {
+      const a = getP(S.job, b.dataset.p);
+      const iccp = b.dataset.label === 'ICCP';
+      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Panel type', ''], ['Serial no.', '']] });
+      save(); render();
+    },
+    cam(b) { pick(b.dataset.sec, true); },
+    gal(b) { pick(b.dataset.sec, false); },
+    delvphoto() { S.job.vesselPhotoId = null; save(); render(); },
+    qc(b) {
+      const p = S.job.photos[+b.dataset.i];
+      let q = D.QUICK_CAPTIONS[+b.dataset.q]; q = q.charAt(0).toUpperCase() + q.slice(1) + '.';
+      p.caption = (p.caption && p.caption.trim() ? p.caption.trim() + '\n' : '') + q; save(); render();
+    },
+    async rot(b) {
+      const p = S.job.photos[+b.dataset.i];
+      await busy('Rotating…', async () => { const r = await rotatePhoto(p.id, +b.dataset.d); S.thumbs[p.id] = r.thumb; p.w = r.w; p.h = r.h; });
+      save(); render();
+    },
+    mv(b) {
+      const i = +b.dataset.i, d = +b.dataset.d, ph = S.job.photos;
+      let k = i + d; while (k >= 0 && k < ph.length && ph[k].section !== ph[i].section) k += d;
+      if (k < 0 || k >= ph.length) return;
+      [ph[i], ph[k]] = [ph[k], ph[i]]; save(); render();
+    },
+    async polishcap(b) {
+      const p = S.job.photos[+b.dataset.i];
+      if (!(p.caption || '').trim()) return toast('Write a short note first.');
+      await busy('Polishing caption…', async () => { p.caption = await AppStore.polishCaption(p.title, p.caption); });
+      save(); render();
+    },
+    delphoto(b) { if (confirm('Remove this photo?')) { const [p] = S.job.photos.splice(+b.dataset.i, 1); Store.del('photos', p.id); save(); render(); } },
+    neg(b) {
+      const p = b.dataset.p; let v = String(getP(S.job, p) || '').trim();
+      v = /^[-−]/.test(v) ? v.replace(/^[-−]\s*/, '') : '-' + v;
+      setP(S.job, p, v); const inpEl = b.parentElement.querySelector('input'); inpEl.value = v; inpEl.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    filltests() {
+      const g = S.job.tests.undocking[0];
+      if (g.rows.length && !confirm('Replace the rows in the first group?')) return;
+      const rows = [];
+      for (const r of heRows()) for (const n of ST.countFromLabel(r[0])) {
+        const ref = isRef(r[0]);
+        rows.push({ no: (ref ? 'Reference electrode ' : 'Anode ') + n, type: ref ? (r[2] || r[1] || '') : (r[1] || '').replace(/^(large|small|c-max)\s+/i, '').replace(/^./, (c) => c.toUpperCase()), value: 'O.L.' });
+      }
+      rows.push({ no: 'Enclosure earths', type: 'N/A', value: '< 0.2' });
+      g.rows = rows; save(); render();
+    },
+    fillchecklist() {
+      const t = S.job.tests, u = (S.job.iccpUnits || [])[0];
+      if (!u) return;
+      const f = (re) => ((u.fields.find((x) => re.test(x[0])) || [])[1] || '');
+      const set = (q, v) => { const i = RC.CHECKLIST.findIndex((c) => c.q === q); if (i >= 0 && v) t.checklist[i].a = v; };
+      set('System manufacturer', f(/manufacturer/i));
+      set('Serial number', f(/serial/i));
+      const amps = /(\d+)\s*A\b/.exec(f(/output/i)); if (amps) set('System size', amps[1] + ' A');
+      const refMat = (heRows().find((r) => isRef(r[0])) || [])[2]; if (refMat) set('Type of reference cell', refMat);
+      save(); render();
+    },
+    fillanodes() {
+      const t = S.job.tests, an = anodeNums(), rf = refNums();
+      if (an.length) { t.backEmf = an.map((n) => ({ n: String(n), emf: '', res: 'O.L.' })); t.loadShare = an.map((n) => ({ n: 'Anode ' + n, a: '' })); }
+      if (rf.length) { t.refCells = rf.map((n) => ({ n: String(n), pot: '', res: 'O.L.' })); t.refCount = Math.min(4, rf.length); const fit = (a) => { a = a || []; while (a.length < t.refCount) a.push(''); return a.slice(0, t.refCount); }; t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); }); }
+      save(); render();
+    },
+    async readsignoff() {
+      const rec = await Store.get('photos', S.job.signoff.photoId);
+      await busy('Reading the sign-off sheet with Claude…', async () => {
+        const r = await AppStore.readSignoff(rec.blob);
+        for (const [k] of D.SIGNOFF_FIELDS) if (r[k] != null && String(r[k]).trim()) S.job.signoff[k] = String(r[k]).trim();
+        S.job.signoff.uncertain = r.uncertain || [];
+        S.signoffProposals = ST.buildProposals();
+      });
+      save(); render();
+    },
+    proposesignoff() { S.signoffProposals = ST.buildProposals(); $('#proposals').innerHTML = ST.proposalsHtml(); },
+    applysignoff() {
+      for (const p of S.signoffProposals.filter((x) => x.on)) {
+        if (p.path) { setP(S.job, p.path, p.value); confirmPath(p.path); }
+        else if (p.spares) S.job.spares = p.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => { const m = /^(\d+)\s*(?:x|×)\s*(.+)$/i.exec(l); return m ? [m[1], m[2]] : ['', l]; });
+        else if (p.append) setP(S.job, p.append, ((getP(S.job, p.append) || '').trim() + '\n' + p.value).trim());
+      }
+      S.signoffProposals = null; save(); toast('Applied.'); render();
+    },
+    async polish(b) {
+      const k = b.dataset.k, txt = S.job.text[k];
+      if (!(txt || '').trim()) return toast('Nothing to polish yet.');
+      await busy('Polishing…', async () => { const out = await AppStore.polish(b.dataset.l, txt, ctx()); S.polishPrev[k] = txt; S.job.text[k] = out; });
+      save(); render();
+    },
+    async polishall() {
+      const list = D.TEXT_SECTIONS[S.job.type].filter(([k]) => (S.job.text[k] || '').trim());
+      await busy(`Polishing ${list.length} sections…`, async () => {
+        for (const [k, l] of list) { const out = await AppStore.polish(l, S.job.text[k], ctx()); S.polishPrev[k] = S.job.text[k]; S.job.text[k] = out; await saveNow(); }
+      });
+      render();
+    },
+    unpolish(b) { const k = b.dataset.k; S.job.text[k] = S.polishPrev[k]; delete S.polishPrev[k]; save(); render(); },
+    stdrec(b) {
+      const r = D.STANDARD_RECS(+(A.settings().recWeeks || 4))[+b.dataset.i];
+      const cur = S.job.text.recommendations || '';
+      if (cur.includes(r.slice(0, 30))) return toast('Already included.');
+      S.job.text.recommendations = (cur.trim() + '\n- ' + r).trim(); save(); render();
+    },
+    async gendocx() {
+      await busy('Building the report…', async () => {
+        const images = await gatherImages();
+        const bytes = DocxReport.build(S.job, images);
+        const name = DocxReport.fileName(S.job) + '.docx';
+        S.lastDocx = { name, blob: new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
+        if ($('#updVessel') && $('#updVessel').checked) await saveVesselRecord();
+        S.job.status = 'generated'; await saveNow();
+      });
+      const o = $('#genOut'); if (o) o.innerHTML = ST.genOutHtml();
+    },
+    sharedocx() { shareBlob(S.lastDocx.blob, S.lastDocx.name); },
+    downloaddocx() { download(S.lastDocx.blob, S.lastDocx.name); },
+    async print() {
+      await busy('Preparing print view…', async () => {
+        const urls = {};
+        for (const id of usedPhotoIds()) { const r = await Store.get('photos', id); if (r) urls[id] = { url: URL.createObjectURL(r.blob), w: r.w, h: r.h }; }
+        const host = $('#print');
+        host.innerHTML = PrintView.html(S.job, urls);
+        await Promise.all([...host.querySelectorAll('img')].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
+      });
+      document.title = DocxReport.fileName(S.job);
+      window.print();
+      setTimeout(() => { document.title = 'Cathelco Service Reports'; }, 1500);
+    },
+    async testkey() { await busy('Testing…', async () => { const r = await AppStore.claude({ content: 'Reply with the single word OK.', maxTokens: 10 }); toast('Claude replied: ' + r.trim()); }); },
+    async export() {
+      await busy('Exporting…', async () => {
+        const photos = [];
+        for (const p of await Store.all('photos')) photos.push({ id: p.id, w: p.w, h: p.h, thumb: p.thumb, data: await AppStore.blobToBase64(p.blob) });
+        const data = { app: 'cathelco-reports', version: 1, exported: new Date().toISOString(), jobs: await Store.all('jobs'), vessels: await Store.all('vessels'), photos };
+        await shareBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `Cathelco_reports_backup_${new Date().toISOString().slice(0, 10)}.json`);
+      });
+    },
+    import() { $('#importInput').click(); },
+    async sample() {
+      const j = await (await fetch('sample-holmes.json')).json();
+      j.id = 'job-sample-' + Date.now().toString(36); j.created = j.updated = new Date().toISOString();
+      j.photos = []; j.vesselPhotoId = null;
+      await Store.put('jobs', j); toast('Holmes sample added (text and tests only – no photos).'); S.view = 'home'; await A.refreshHome(); render();
+    },
+  };
+  main.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.tagName === 'SELECT') return;
+    const f = ACT[b.dataset.act];
+    if (f) { e.preventDefault(); try { await f(b); } catch (err) { console.error(err); alert(err.message || String(err)); } }
+  });
+
+  function ctx() { return { type: D.JOB_TYPES[S.job.type].label, vessel: S.job.vessel.name }; }
+  function usedPhotoIds() { return [...S.job.photos.map((p) => p.id), S.job.vesselPhotoId].filter(Boolean); }
+  async function gatherImages() {
+    const images = {};
+    for (const id of usedPhotoIds()) { const r = await photoBytes(id); if (r) images[id] = r; }
+    return images;
+  }
+  async function saveVesselRecord() {
+    const j = S.job; const key = A.vesselKey(j.vessel); if (!key) return;
+    const old = (await Store.get('vessels', key)) || {};
+    await Store.put('vessels', { ...old, key, name: j.vessel.name.trim().toUpperCase(), imo: String(j.vessel.imo || '').trim(), customer: j.cover.customer, systems: j.cover.systems, include: j.include, iccpUnits: j.iccpUnits, hullEquipment: j.hullEquipment, ancillary: j.ancillary, mgpsUnits: j.mgpsUnits, mgpsAnodes: j.mgpsAnodes, vesselPhotoId: j.vesselPhotoId || old.vesselPhotoId || null, updated: new Date().toISOString(), lastJob: j.id });
+  }
+  function download(blob, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+  async function shareBlob(blob, name) {
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    download(blob, name);
+  }
+  async function importBackup(file) {
+    await busy('Importing…', async () => {
+      const d = JSON.parse(await file.text());
+      if (d.app !== 'cathelco-reports') throw new Error('Not a Cathelco reports backup file.');
+      for (const p of d.photos || []) {
+        const bin = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
+        await Store.put('photos', { id: p.id, w: p.w, h: p.h, thumb: p.thumb, blob: new Blob([bin], { type: 'image/jpeg' }) });
+      }
+      for (const j of d.jobs || []) await Store.put('jobs', j);
+      for (const v of d.vessels || []) await Store.put('vessels', v);
+      toast(`Imported ${(d.jobs || []).length} job(s).`);
+    });
+    S.view = 'home'; await A.refreshHome(); render();
+  }
+  async function storageInfo() {
+    if (!navigator.storage || !navigator.storage.estimate) return;
+    const e = await navigator.storage.estimate(); const p = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    const el = $('#storageInfo'); if (el) el.textContent = `Using ${(e.usage / 1048576).toFixed(1)} MB of ${(e.quota / 1073741824).toFixed(1)} GB available · storage ${p ? 'protected from automatic clearing' : 'not yet marked persistent'}.`;
+  }
+
+  // ---------- start-up ----------
+  function net() { const n = $('#net'); n.textContent = navigator.onLine ? 'online' : 'offline'; n.classList.toggle('off', !navigator.onLine); }
+  window.addEventListener('online', net); window.addEventListener('offline', net); net();
+  window.addEventListener('pagehide', () => { saveNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  (async () => {
+    await A.refreshHome();
+    try {
+      const last = JSON.parse(localStorage.getItem('cr-last') || 'null');
+      if (last && await Store.get('jobs', last.id)) { await A.openJob(last.id); S.step = last.step || 'job'; render(); return; }
+    } catch (e) { /* ignore */ }
+    render();
+  })();
+})();

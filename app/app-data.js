@@ -1,6 +1,6 @@
 /* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
 (function (g) {
-  g.APP_VERSION = '1.4.0';
+  g.APP_VERSION = '1.5.0';
   const N = '–';
 
   const JOB_TYPES = {
@@ -145,6 +145,12 @@
   };
   TEXT_SECTIONS.INS = TEXT_SECTIONS.RCV;
 
+  // Text sections that belong to one system: with several units each unit gets its own box (unit 1 = key, unit n = key@n-1).
+  const UNIT_TEXT = {
+    iccpUnits: ['findingsIccp', 'iccpDesc', 'dockBottom', 'dockBottomNote', 'replacement', 'replacementNote', 'cofferdams', 'cofferdamsNote', 'undocking', 'testing', 'autoMode', 'manualMode', 'loadShare', 'alarm'],
+    mgpsUnits: ['findingsMgps', 'mgpsDesc', 'mgpsInspection', 'mgpsInspectionNote', 'mgpsTesting'],
+  };
+
   function newTests(type) {
     const RC = g.ReportCore;
     if (type === 'DD') return { undocking: [{ group: 'AFT', rows: [] }] };
@@ -196,5 +202,5 @@
     ['days', 'No. of days'], ['attendanceDates', 'Attendance dates'], ['customerName', 'Customer name'], ['customerRank', 'Rank'],
   ];
 
-  g.AppData = { JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
+  g.AppData = { UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
 })(typeof window !== 'undefined' ? window : globalThis);

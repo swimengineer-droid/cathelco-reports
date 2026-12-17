@@ -181,6 +181,12 @@
       if (b.dataset.p === 'iccpUnits' || b.dataset.p === 'mgpsUnits') {
         S.job.photos.forEach((p) => { if (ST.unitKind(p.section) !== b.dataset.p) return; const u = p.unit || 0; if (u === i) p.unit = 0; else if (u > i) p.unit = u - 1; });
         ST.normaliseOrder(S.job);
+        const TXT = S.job.text, n0 = a.length + 1;
+        for (const k of D.UNIT_TEXT[b.dataset.p] || []) {
+          const vals = Array.from({ length: n0 }, (_, ui) => TXT[ui ? `${k}@${ui}` : k] || '');
+          vals.splice(i, 1);
+          for (let ui = 0; ui < n0; ui++) { const key = ui ? `${k}@${ui}` : k; if (ui < vals.length) TXT[key] = vals[ui]; else delete TXT[key]; }
+        }
         const T = S.job.tests;
         if (b.dataset.p === 'iccpUnits') {
           T.more = T.more || [];
@@ -283,7 +289,7 @@
       save(); render();
     },
     async polishall() {
-      const list = D.TEXT_SECTIONS[S.job.type].filter(([k]) => (S.job.text[k] || '').trim());
+      const list = D.TEXT_SECTIONS[S.job.type].flatMap(([k, l]) => { const kind = Object.keys(D.UNIT_TEXT).find((kk) => D.UNIT_TEXT[kk].includes(k)); const n = kind ? Math.max(1, (S.job[kind] || []).length) : 1; return Array.from({ length: n }, (_, ui) => [ui ? `${k}@${ui}` : k, l]); }).filter(([k]) => (S.job.text[k] || '').trim());
       await busy(`Polishing ${list.length} sections…`, async () => {
         for (const [k, l] of list) { const out = await AppStore.polish(l, S.job.text[k], ctx()); S.polishPrev[k] = S.job.text[k]; S.job.text[k] = out; await saveNow(); }
       });

@@ -176,6 +176,22 @@
       ])]) + spacer(200);
     }
     const noteAfter = (k) => (t[k + 'Note'] ? note(t[k + 'Note'].replace(/^note:\s*/i, '')) : '');
+    // Per-unit text: unit 1 uses the plain key, unit n uses "key@n-1".
+    const TX = (key, ui) => (ui ? t[`${key}@${ui}`] : t[key]) || '';
+    const isMulti = (kind) => (job[kind] || []).length > 1;
+    const uTitle = (kind, ui) => ((job[kind] || [])[ui] || {}).title || (kind === 'iccpUnits' ? 'ICCP' : 'MGPS') + ' UNIT ' + (ui + 1);
+    const noteU = (k, ui) => (TX(k + 'Note', ui) ? note(TX(k + 'Note', ui).replace(/^note:\s*/i, '')) : '');
+    const hasUnitText = (key, kind) => (job[kind] && job[kind].length ? job[kind] : [{}]).some((_, ui) => String(TX(key, ui)).trim());
+    /** Text + photos (+ Note) of one report section, split by unit when the job has several units. */
+    const unitSection = (key, sec, kind) => {
+      if (!isMulti(kind)) return blocks(TX(key, 0), photosIn(sec).length > 0) + photoRows(sec) + noteU(key, 0);
+      return job[kind].map((u, ui) => {
+        const ph = photosIn(sec).filter((p) => unitIdx(p) === ui);
+        const c = blocks(TX(key, ui), ph.length > 0) + ph.map(photoRow).join('') + noteU(key, ui);
+        return c ? h2(unitName(sec, ui)) + c : '';
+      }).join('');
+    };
+    const sectionUsed = (key, sec, kind) => hasUnitText(key, kind) || photosIn(sec).length > 0;
     const photoRows = (sec) => {
       const list = photosIn(sec), units = unitsOf(sec);
       if (units.length < 2) return list.map(photoRow).join('');
@@ -258,8 +274,7 @@
       if (he.length) out.push(dataTable('HULL EQUIPMENT', ['Anode / electrode no.', 'Equipment type', 'Size / material'], he, [3600, 2700, 2727]));
       const anc = (job.ancillary || []).filter((r) => r[1]);
       if (anc.length) out.push(dataTable('ANCILLARY EQUIPMENT', ['Qty', 'Ancillary equipment'], anc, [1400, 7627]));
-      out.push(blocks(t.iccpDesc, photosIn('iccp_unit').length > 0));
-      out.push(photoRows('iccp_unit'));
+      out.push(unitSection('iccpDesc', 'iccp_unit', 'iccpUnits'));
     };
     const mgpsDesc = (pb) => {
       if (!inc.mgps) return;
@@ -268,24 +283,27 @@
       out.push(unitTables(job.mgpsUnits));
       const an = (job.mgpsAnodes || []).filter((r) => r[0]);
       if (an.length) out.push(dataTable('MGPS ANODES', ['Anode no.', 'Equipment type'], an, [4513, 4514]));
-      out.push(blocks(t.mgpsDesc, photosIn('mgps_unit').length > 0));
-      out.push(photoRows('mgps_unit'));
+      out.push(unitSection('mgpsDesc', 'mgps_unit', 'mgpsUnits'));
     };
     const findings = () => {
       out.push(h1('Findings on Arrival'));
       out.push(blocks(t.findings));
-      if (inc.iccp && t.findingsIccp) { out.push(h2('ICCP')); out.push(blocks(t.findingsIccp)); }
-      if (inc.mgps && t.findingsMgps) { out.push(h2('MGPS')); out.push(blocks(t.findingsMgps)); }
+      for (const [on, kind, key, lab] of [[inc.iccp, 'iccpUnits', 'findingsIccp', 'ICCP'], [inc.mgps, 'mgpsUnits', 'findingsMgps', 'MGPS']]) {
+        if (!on) continue;
+        if (!isMulti(kind)) { if (TX(key, 0)) { out.push(h2(lab)); out.push(blocks(TX(key, 0))); } continue; }
+        job[kind].forEach((u, ui) => { if (String(TX(key, ui)).trim()) { out.push(h2(uTitle(kind, ui))); out.push(blocks(TX(key, ui))); } });
+      }
       if (t.findingsOther) out.push(blocks(t.findingsOther));
     };
     const mgpsTesting = () => {
       if (!inc.mgps) return;
       const mus = (job.mgpsUnits && job.mgpsUnits.length) ? job.mgpsUnits : [{}];
-      const list = mus.map((uu, ui) => ({ uu, ui, m: ((tests.mgps || [])[ui]) })).filter(({ m }) => m && (String(m.voltage || '').trim() || (m.anodes || []).some((r) => [r.set, r.disp, r.meas].some((v) => String(v || '').trim()))));
+      const list = mus.map((uu, ui) => ({ uu, ui, m: ((tests.mgps || [])[ui]) })).filter(({ m, ui }) => String(TX('mgpsTesting', ui)).trim() || (m && (String(m.voltage || '').trim() || (m.anodes || []).some((r) => [r.set, r.disp, r.meas].some((v) => String(v || '').trim())))));
       if (!list.length) return;
       out.push(h1('MGPS System Testing'));
       list.forEach(({ uu, ui, m }) => {
         if (mus.length > 1) out.push(h2(uu.title || 'MGPS UNIT ' + (ui + 1)));
+        m = m || {};
         if (String(m.voltage || '').trim()) {
           out.push(h2('Output voltage test'));
           out.push(body(`The anodes were tested in turn to check the output voltage from the control panel. A voltage of ${R.withUnit(m.voltage, 'V')} was recorded from each anode cable to ground.`));
@@ -301,8 +319,8 @@
           if (bad.length) out.push(body(`The displayed current did not match the measured current (\u00b1 0.5 A) at ${bad.map((r) => r.n).join(', ')}.`));
           else if (both.length) out.push(body('All anodes\u2019 displayed current output matched the measured current output (\u00b1 0.5 A).'));
         }
+        out.push(blocks(TX('mgpsTesting', ui)));
       });
-      out.push(blocks(t.mgpsTesting));
     };
     const spares = () => {
       const sp = (job.spares || []).filter((r) => r[1]);
@@ -328,29 +346,32 @@
       findings();
       iccpDesc(true);
       if (inc.iccp) {
-        if (t.dockBottom || photosIn('dock_bottom').length) { out.push(h1('Dock Bottom Inspection')); out.push(blocks(t.dockBottom, photosIn('dock_bottom').length > 0)); out.push(photoRows('dock_bottom')); out.push(noteAfter('dockBottom')); }
-        if (t.replacement || photosIn('replacement').length) { out.push(h1('Hull Equipment Replacement', true)); out.push(blocks(t.replacement, photosIn('replacement').length > 0)); out.push(photoRows('replacement')); out.push(noteAfter('replacement')); }
-        if (t.cofferdams || photosIn('cofferdams').length) { out.push(h1(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(t.cofferdams, photosIn('cofferdams').length > 0)); out.push(photoRows('cofferdams')); out.push(noteAfter('cofferdams')); }
+        if (sectionUsed('dockBottom', 'dock_bottom', 'iccpUnits')) { out.push(h1('Dock Bottom Inspection')); out.push(unitSection('dockBottom', 'dock_bottom', 'iccpUnits')); }
+        if (sectionUsed('replacement', 'replacement', 'iccpUnits')) { out.push(h1('Hull Equipment Replacement', true)); out.push(unitSection('replacement', 'replacement', 'iccpUnits')); }
+        if (sectionUsed('cofferdams', 'cofferdams', 'iccpUnits')) { out.push(h1(job.cofferdamTitle || 'Cofferdams')); out.push(unitSection('cofferdams', 'cofferdams', 'iccpUnits')); }
         const iccpList = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
         const undByUnit = iccpList.map((uu, ui) => ({ uu, ui, groups: ((ui ? ((tests.more || [])[ui - 1] || {}) : tests).undocking || []).filter((g2) => (g2.rows || []).length) }));
-        if (undByUnit.some((x) => x.groups.length) || photosIn('undocking').length) {
+        if (undByUnit.some((x) => x.groups.length) || sectionUsed('undocking', 'undocking', 'iccpUnits')) {
           out.push(h1('ICCP: Undocking Tests'));
           out.push(body('Electrical undocking tests were carried out on all hull equipment. Results are shown below.'));
-          undByUnit.filter((x) => x.groups.length).forEach(({ uu, ui, groups }) => {
-            if (iccpList.length > 1) out.push(h2(uu.title || 'ICCP UNIT ' + (ui + 1)));
+          undByUnit.forEach(({ uu, ui, groups }) => {
+            const multi = iccpList.length > 1;
+            const ph = multi ? photosIn('undocking').filter((p) => unitIdx(p) === ui) : photosIn('undocking');
+            if (!groups.length && !String(TX('undocking', ui)).trim() && !ph.length) return;
+            if (multi) out.push(h2(uu.title || 'ICCP UNIT ' + (ui + 1)));
             groups.forEach((grp, gi) => {
               const tb = dataTable(grp.group || 'RESULTS', ['Anode / electrode no.', 'Equipment type', 'Resistance'],
                 grp.rows.map((r) => [r.no, { t: r.type || 'N/A' }, resColour(r.no, r.type, r.value)]), [4000, 2700, 2327]);
               out.push(gi === groups.length - 1 ? tb.replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, '') : tb);
             });
-            out.push(olNote());
+            if (groups.length) out.push(olNote());
+            out.push(blocks(TX('undocking', ui), ph.length > 0));
+            out.push(ph.map(photoRow).join(''));
           });
-          out.push(blocks(t.undocking));
-          out.push(photoRows('undocking'));
         }
       }
       mgpsDesc(false);
-      if (inc.mgps && (t.mgpsInspection || photosIn('mgps_inspection').length)) { out.push(h1('MGPS Inspection')); out.push(blocks(t.mgpsInspection, photosIn('mgps_inspection').length > 0)); out.push(photoRows('mgps_inspection')); out.push(noteAfter('mgpsInspection')); }
+      if (inc.mgps && sectionUsed('mgpsInspection', 'mgps_inspection', 'mgpsUnits')) { out.push(h1('MGPS Inspection')); out.push(unitSection('mgpsInspection', 'mgps_inspection', 'mgpsUnits')); }
       mgpsTesting();
       spares();
       closing(false);
@@ -366,7 +387,7 @@
       if (inc.iccp) {
         const iccpList = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
         const has = (x) => x && [...(x.mains || []).map((r) => r.v), ...(x.backEmf || []).map((r) => r.emf), ...(x.refCells || []).map((r) => r.pot), ...Object.values(x.auto || {}).flat(), ...(x.manual || []).flatMap((r) => [r.v, r.a]), ...(x.loadShare || []).map((r) => r.a)].some((v) => String(v || '').trim());
-        const shown = iccpList.map((uu, ui) => ({ uu, ui, tt: ui ? (tests.more || [])[ui - 1] : tests })).filter(({ ui, tt }) => ui === 0 || has(tt));
+        const shown = iccpList.map((uu, ui) => ({ uu, ui, tt: (ui ? (tests.more || [])[ui - 1] : tests) || {} })).filter(({ ui, tt }) => ui === 0 || has(tt) || ['testing', 'autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'].some((k) => String(TX(k, ui)).trim()));
         shown.forEach(({ uu, ui, tt }, si) => {
         const sfx = iccpList.length > 1 ? ': ' + (uu.title || 'ICCP UNIT ' + (ui + 1)) : '';
         const last = si === shown.length - 1;
@@ -379,7 +400,7 @@
         if ((tt.refCells || []).length) out.push(dataTable('MEASURED REFERENCE CELL POTENTIAL' + (tt.refCells.length > 1 ? 'S' : ''), ['Reference cell', 'Potential', 'Resistance'], tt.refCells.map((r) => [r.n, R.withUnit(r.pot, 'mV'), resColour('ref', 'x', r.res)]), [3009, 3009, 3009]).replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, ''));
         out.push(olNote());
         if ((tt.earth || []).length) out.push(dataTable('EARTH CONTINUITY', ['Earth check', 'Result'], tt.earth.map((r) => [r.m, { t: R.withUnit(r.v, 'Ω'), color: R.earthProblem(r.v) ? C.red : null }]), [5800, 3227]));
-        if (last) out.push(blocks(t.testing));
+        out.push(blocks(TX('testing', ui)));
 
         out.push(h1('ICCP System Testing' + sfx + ' (continued)', true));
         const nRef = Math.max(1, +tt.refCount || 2);
@@ -389,22 +410,26 @@
         out.push(body('The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:', { keepNext: true }));
         const au = tt.auto || {};
         out.push(dataTable(null, ['Output', 'Current', 'Voltage', ...refHdr], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]], cw(3 + nRef)));
-        if (last) out.push(blocks(t.autoMode));
+        out.push(blocks(TX('autoMode', ui)));
         out.push(h2('Manual mode tests'));
         out.push(body('The system was then switched into manual mode to further test its functionality.', { keepNext: true }));
         out.push(dataTable(null, ['System %', 'Voltage', 'Current', ...refHdr], (tt.manual || []).map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))]), cw(3 + nRef)));
-        if (last) out.push(blocks(t.manualMode));
+        out.push(blocks(TX('manualMode', ui)));
         if ((tt.loadShare || []).length) {
           out.push(h2('Load share test at 20 %'));
           out.push(body('With the system operating at 20 %, the following loads were recorded at each anode:', { keepNext: true }));
           out.push(dataTable(null, ['Anode', 'Load'], tt.loadShare.map((r) => [r.n, R.withUnit(r.a, 'A')]), [4513, 4514]));
-          if (last) out.push(blocks(t.loadShare));
+          out.push(blocks(TX('loadShare', ui)));
         }
-        if (last && t.alarm) { out.push(h2('System alarm')); if (last) out.push(blocks(t.alarm)); }
-        if (last && t.cofferdams) { out.push(h2(job.cofferdamTitle || 'Cofferdams')); if (last) out.push(blocks(t.cofferdams)); }
+        if (TX('alarm', ui)) { out.push(h2('System alarm')); out.push(blocks(TX('alarm', ui))); }
+        if (TX('cofferdams', ui)) { out.push(h2(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(TX('cofferdams', ui))); }
         });
       }
-      if (inc.mgps && t.mgpsInspection) { out.push(h1('MGPS Inspection')); out.push(blocks(t.mgpsInspection)); }
+      if (inc.mgps && hasUnitText('mgpsInspection', 'mgpsUnits')) {
+        out.push(h1('MGPS Inspection'));
+        if (!isMulti('mgpsUnits')) out.push(blocks(TX('mgpsInspection', 0)));
+        else job.mgpsUnits.forEach((u, ui) => { if (String(TX('mgpsInspection', ui)).trim()) { out.push(h2(uTitle('mgpsUnits', ui))); out.push(blocks(TX('mgpsInspection', ui))); } });
+      }
       mgpsTesting();
       const cp = tests.cellPlot;
       if (inc.iccp && cp && (cp.rows || []).some((r) => r.pOff || r.pOn || r.sOff || r.sOn)) {

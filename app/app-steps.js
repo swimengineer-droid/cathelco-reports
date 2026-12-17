@@ -199,10 +199,19 @@
     const hide = (k) => (!j.include.mgps && /mgps/i.test(k)) || (!j.include.iccp && /^(iccpDesc|dockBottom|replacement|cofferdams|undocking|testing|autoMode|manualMode|loadShare|alarm|cellPlot|findingsIccp)/.test(k));
     return `<div class="card"><p class="muted" style="margin:0">One item per line. <b>- </b>bullet · <b>## </b>sub-heading · <b>Note: </b>callout · <b>1. </b>numbered step · anything else is a paragraph. ✨ Polish (needs signal + API key) turns notes into report prose; you can undo it.</p>
       <div class="btns"><button class="btn blue" data-act="polishall" ${s.apiKey ? '' : 'disabled'}>✨ Polish all sections</button></div></div>` +
-      D.TEXT_SECTIONS[j.type].filter(([k]) => !hide(k)).map(([k, label, hint]) => `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}
+      D.TEXT_SECTIONS[j.type].filter(([k]) => !hide(k)).map(([k, label, hint]) => {
+        const kind = Object.keys(D.UNIT_TEXT).find((kk) => D.UNIT_TEXT[kk].includes(k));
+        const units = kind ? (j[kind] || []) : [];
+        const polishBtns = (key, lab) => `<button class="btn ghost sm" data-act="polish" data-k="${key}" data-l="${esc(lab)}" ${s.apiKey ? '' : 'disabled'}>✨ Polish</button>${S.polishPrev[key] != null ? `<button class="btn ghost sm" data-act="unpolish" data-k="${key}">↶ Undo polish</button>` : ''}`;
+        if (units.length > 1) {
+          return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}` +
+            units.map((u, ui) => { const key = ui ? `${k}@${ui}` : k; return `<div style="border-left:3px solid var(--blue);padding-left:10px;margin:10px 0"><b style="color:var(--navy);font-size:13px">${esc(u.title || 'UNIT ' + (ui + 1))}</b>${inp('text.' + key, { area: true })}<div class="btns" style="margin-top:4px">${polishBtns(key, label + ' – ' + (u.title || 'unit ' + (ui + 1)))}</div></div>`; }).join('') + '</div>';
+        }
+        return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}
         ${inp('text.' + k, { area: true })}
-        <div class="btns"><button class="btn ghost sm" data-act="polish" data-k="${k}" data-l="${esc(label)}" ${s.apiKey ? '' : 'disabled'}>✨ Polish</button>${S.polishPrev[k] != null ? `<button class="btn ghost sm" data-act="unpolish" data-k="${k}">↶ Undo polish</button>` : ''}
-        ${k === 'recommendations' ? `<select data-act-change="weeks" style="width:auto;padding:5px">${[2, 3, 4].map((w) => `<option ${+(s.recWeeks || 4) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><span class="muted">weeks</span>${D.STANDARD_RECS(+(s.recWeeks || 4)).map((r, i) => `<button class="chip" data-act="stdrec" data-i="${i}">+ ${esc(['ICCP off after undocking', 'MGPS in use / out of use', 'Refer to manuals'][i])}</button>`).join('')}` : ''}</div></div>`).join('');
+        <div class="btns">${polishBtns(k, label)}
+        ${k === 'recommendations' ? `<select data-act-change="weeks" style="width:auto;padding:5px">${[2, 3, 4].map((w) => `<option ${+(s.recWeeks || 4) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><span class="muted">weeks</span>${D.STANDARD_RECS(+(s.recWeeks || 4)).map((r, i) => `<button class="chip" data-act="stdrec" data-i="${i}">+ ${esc(['ICCP off after undocking', 'MGPS in use / out of use', 'Refer to manuals'][i])}</button>`).join('')}` : ''}</div></div>`;
+      }).join('');
   }
 
   // ---------- GENERATE ----------

@@ -137,7 +137,7 @@
       <div class="card"><h2>Backup</h2><p class="muted">Exports all jobs, vessel records and photos into one .json file (share it to Drive or your PC). Import restores it.</p>
       <div class="btns"><button class="btn" data-act="export">Export backup</button><button class="btn ghost" data-act="import">Import backup</button><button class="btn ghost" data-act="sample">Load Holmes sample job</button></div>
       <p class="muted" id="storageInfo"></p></div>
-      <div class="card"><h2>About</h2><p class="muted">Cathelco Service Reports v1.0 · works offline · reports are built on the phone.</p></div>`;
+      <div class="card"><h2>About</h2><p class="muted">Cathelco Service Reports <b>version ${esc(window.APP_VERSION)}</b> · works offline · reports are built on the phone.</p><button class="btn ghost" data-act="checkupdate">Check for updates</button></div>`;
   }
 
   // ---------- JOB step ----------

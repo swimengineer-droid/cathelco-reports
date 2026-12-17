@@ -6,7 +6,6 @@
   const D = AppData;
   const N = '\u2013';
   const R = { photos: [], result: null, props: null, targets: null, unit: null };
-  const APP_VERSION = '1.2.0'; // per-session state for this card
 
   const ICCP_KEYS = ['Manufacturer', 'Panel location', 'Serial no.', 'Dated', 'Input', 'Output'];
   const MGPS_KEYS = ['Panel location', 'Input', 'Panel type', 'Serial no.'];
@@ -54,7 +53,7 @@
     return h;
   };
   const origHome = window.Views.home;
-  window.Views.home = () => origHome() + `<p class="muted" style="text-align:center">App version ${APP_VERSION}</p>`;
+  window.Views.home = () => origHome() + `<p class="muted" style="text-align:center">App version ${esc(window.APP_VERSION)}</p>`;
 
   // ---------- Claude call ----------
   const SYSTEM = 'You read Cathelco ICCP (impressed current cathodic protection) and MGPS (marine growth prevention) equipment details from photos of rating plates, panel labels, drawings and equipment schedules on ships. Transcribe exactly what is visible. Never guess: leave a value empty if it is not legible or not shown, and list anything uncertain in "uncertain".';

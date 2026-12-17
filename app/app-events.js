@@ -299,6 +299,14 @@
       window.print();
       setTimeout(() => { document.title = 'Cathelco Service Reports'; }, 1500);
     },
+    async checkupdate() {
+      if (!navigator.onLine) return toast('No signal – try again when online.');
+      const r = await navigator.serviceWorker.getRegistration();
+      if (!r) return toast('Updates work once the app is installed from the website.');
+      await r.update();
+      if (r.installing || r.waiting) toast('Downloading the new version – the app will reload by itself.');
+      else toast(`You have the latest version (${window.APP_VERSION}).`);
+    },
     async testkey() { await busy('Testing…', async () => { const r = await AppStore.claude({ content: 'Reply with the single word OK.', maxTokens: 10 }); toast('Claude replied: ' + r.trim()); }); },
     async export() {
       await busy('Exporting…', async () => {
@@ -371,7 +379,16 @@
   window.addEventListener('online', net); window.addEventListener('offline', net); net();
   window.addEventListener('pagehide', () => { saveNow(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    // When a new version takes over, reload once so it shows straight away.
+    navigator.serviceWorker.addEventListener('controllerchange', async () => {
+      if (!hadController || reloading) return;
+      reloading = true; await saveNow(); location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   (async () => {

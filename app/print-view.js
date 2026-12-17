@@ -78,9 +78,19 @@
   function html(job, urls) {
     const R = g.ReportCore;
     const t = job.text || {}, tests = job.tests || {}, inc = job.include || { iccp: true, mgps: true }, cov = job.cover || {};
+    const UNIT_KIND = (sec) => (['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'].includes(sec) ? 'iccpUnits' : ['mgps_unit', 'mgps_inspection'].includes(sec) ? 'mgpsUnits' : null);
+    const unitsOf = (sec) => { const k = UNIT_KIND(sec); return k ? (job[k] || []) : []; };
+    const unitIdx = (p) => Math.min(p.unit || 0, Math.max(0, unitsOf(p.section).length - 1));
+    const unitName = (sec, i) => { const u = unitsOf(sec)[i] || {}; const loc = clean(((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1]); return (u.title || 'Unit ' + (i + 1)) + (loc ? ' \u2013 ' + loc : ''); };
+    const clean = (v) => String(v == null ? '' : v).trim();
     const ph = (sec) => (job.photos || []).filter((p) => p.section === sec && urls[p.id]);
     const prow = (p) => `<div class="prow"><div class="ph"><img src="${urls[p.id].url}"></div><div class="cap"><b>${esc(p.title)}</b>${String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => `<p>${rich(s)}</p>`).join('')}</div></div>`;
-    const prows = (sec) => ph(sec).map(prow).join('');
+    const prows = (sec) => {
+      const list = ph(sec), units = unitsOf(sec);
+      if (units.length < 2) return list.map(prow).join('');
+      return units.map((u, ui) => { const mine = list.filter((p) => unitIdx(p) === ui); return mine.length ? `<h2>${esc(unitName(sec, ui))}</h2>` + mine.map(prow).join('') : ''; }).join('');
+    };
+    const idxTitle = (p) => (unitsOf(p.section).length > 1 ? `${p.title || p.caption || ''} \u2013 ${unitsOf(p.section)[unitIdx(p)].title || 'Unit ' + (unitIdx(p) + 1)}` : (p.title || p.caption || ''));
     const noteAfter = (k) => (t[k + 'Note'] ? note(t[k + 'Note'].replace(/^note:\s*/i, '')) : '');
     const res = (label, type, v) => ({ t: R.resistanceText(v), red: !!((R.isEarthRow(label) || /n\/a/i.test(type || '')) ? R.earthProblem(v) : R.insulationProblem(v)) });
     let o = '';
@@ -163,7 +173,7 @@
         const flush = () => { if (grid.length) { o += `<div class="grid">${grid.join('')}</div>`; grid = []; } };
         for (const p of idx) {
           n++;
-          const fig = `<img src="${urls[p.id].url}"><figcaption><span>${n}.</span>&nbsp; ${esc(p.title || p.caption)}</figcaption>`;
+          const fig = `<img src="${urls[p.id].url}"><figcaption><span>${n}.</span>&nbsp; ${esc(idxTitle(p))}</figcaption>`;
           if (urls[p.id].w > urls[p.id].h * 1.15) { flush(); o += `<figure class="wide">${fig}</figure>`; } else { grid.push(`<figure>${fig}</figure>`); if (grid.length === 4) flush(); }
         }
         flush();

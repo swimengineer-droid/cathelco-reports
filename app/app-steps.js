@@ -9,7 +9,7 @@
   function sectionsFor(job) {
     return D.PHOTO_SECTIONS[job.type].filter((s) => (job.include.iccp || !['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing', 'cellplot'].includes(s.key)) && (job.include.mgps || !['mgps_unit', 'mgps_inspection'].includes(s.key)));
   }
-  function photoCard(p, idx, secs) {
+  function photoCard(p, idx, secs, units) {
     const sec = secs.find((s) => s.key === p.section) || { titles: [] };
     return `<div class="pc"><img src="${S.thumbs[p.id] || ''}" alt="">
       <div class="pcb"><input data-b="photos.${idx}.title" value="${esc(p.title)}" placeholder="Title (bold)" list="dl-t-${p.section}">
@@ -17,8 +17,23 @@
       <details><summary class="muted" style="cursor:pointer;margin:2px 0">Quick captions</summary><div class="chips">${D.QUICK_CAPTIONS.map((q, qi) => `<button class="chip" data-act="qc" data-i="${idx}" data-q="${qi}">${esc(q)}</button>`).join('')}</div></details>
       <div class="btns" style="margin:4px 0 0"><button class="btn ghost sm" data-act="rot" data-i="${idx}" data-d="-1">↺</button><button class="btn ghost sm" data-act="rot" data-i="${idx}" data-d="1">↻</button>
       <button class="btn ghost sm" data-act="mv" data-i="${idx}" data-d="-1">▲</button><button class="btn ghost sm" data-act="mv" data-i="${idx}" data-d="1">▼</button>
+      ${units && units.length > 1 ? `<select data-act-change="moveunit" data-i="${idx}" style="width:auto;padding:5px">${units.map((u, ui) => `<option value="${ui}" ${Math.min(p.unit || 0, units.length - 1) === ui ? 'selected' : ''}>${esc(u.title || 'UNIT ' + (ui + 1))}</option>`).join('')}</select>` : ''}
       <select data-act-change="movesec" data-i="${idx}" style="width:auto;padding:5px">${secs.map((s) => `<option value="${s.key}" ${s.key === p.section ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
       <button class="btn ghost sm" data-act="polishcap" data-i="${idx}">✨</button><button class="btn red sm" data-act="delphoto" data-i="${idx}">🗑</button></div></div></div>`;
+  }
+  const ICCP_SECS = ['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'];
+  const MGPS_SECS = ['mgps_unit', 'mgps_inspection'];
+  const unitKind = (sec) => (ICCP_SECS.includes(sec) ? 'iccpUnits' : MGPS_SECS.includes(sec) ? 'mgpsUnits' : null);
+  function unitsFor(job, sec) { const k = unitKind(sec); return k ? job[k] || [] : []; }
+  function unitLabel(u, i) {
+    const loc = ((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1];
+    return `${u.title || 'UNIT ' + (i + 1)}${loc && String(loc).trim() ? ' · ' + String(loc).trim() : ''}`;
+  }
+  function cellPlotHtml(t) {
+    return `<label class="f"><span>Half-cell</span><select data-act-change="electrode"><option ${t.cellPlot.electrode === 'Zinc' ? 'selected' : ''}>Zinc</option><option ${t.cellPlot.electrode === 'Silver' ? 'selected' : ''}>Silver</option></select></label>
+      <p class="muted">${t.cellPlot.electrode === 'Silver' ? 'Ideal −850 mV · under −650 mV · over −1150 mV' : 'Ideal 220 mV · under 400 mV · over −50 mV'}</p>
+      <table class="ed"><tr><th>Position</th><th>Port OFF</th><th>Port ON</th><th>Stbd OFF</th><th>Stbd ON</th></tr>
+      ${t.cellPlot.rows.map((r, i) => `<tr><td>${inp(`tests.cellPlot.rows.${i}.pos`)}</td>${['pOff', 'pOn', 'sOff', 'sOn'].map((k) => uin(`tests.cellPlot.rows.${i}.${k}`, 'mV', { neg: true, check: 'cp' })).join('')}</tr>`).join('')}</table>`;
   }
   function stepPhotos() {
     const j = S.job;
@@ -26,15 +41,24 @@
     return `<p class="muted">Take each photo here – rotation is fixed in the pixels as it is saved. ${j.type === 'DD' ? 'Each photo becomes a photo row (photo left, caption right).' : 'Control unit photos go in the System Description; all others go in the Photograph Index (2 × 2 grid).'}</p>` +
       secs.map((s) => {
         const list = j.photos.map((p, i) => [p, i]).filter(([p]) => p.section === s.key);
+        const units = unitsFor(j, s.key);
+        const btns = (u) => `<div class="btns"><button class="btn" data-act="cam" data-sec="${s.key}" data-unit="${u}">📷 Camera</button><button class="btn ghost" data-act="gal" data-sec="${s.key}" data-unit="${u}">🖼 Gallery</button></div>`;
+        let body;
+        if (units.length > 1) {
+          body = units.map((u, ui) => {
+            const mine = list.filter(([p]) => Math.min(p.unit || 0, units.length - 1) === ui);
+            return `<div style="border-left:3px solid var(--rule);padding:4px 0 4px 10px;margin:10px 0"><b style="color:var(--navy)">${esc(unitLabel(u, ui))}</b> <span class="pill">${mine.length}</span>${btns(ui)}<div class="photos">${mine.map(([p, i]) => photoCard(p, i, secs, units)).join('')}</div></div>`;
+          }).join('');
+        } else body = btns(0) + `<div class="photos">${list.map(([p, i]) => photoCard(p, i, secs)).join('')}</div>`;
+        const cp = s.key === 'cellplot' && j.include.iccp && j.tests.cellPlot ? `<h3 style="margin-top:12px">Cell plot readings</h3><p class="muted" style="margin-top:0">Photos are optional – type the readings here (same values as on the Tests page).</p>${cellPlotHtml(j.tests)}` : '';
         return `<div class="card sec"><h3>${esc(s.label)} <span class="pill">${list.length}</span></h3><p class="muted">${esc(s.hint)}</p>
         <datalist id="dl-t-${s.key}">${s.titles.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
-        <div class="btns"><button class="btn" data-act="cam" data-sec="${s.key}">📷 Camera</button><button class="btn ghost" data-act="gal" data-sec="${s.key}">🖼 Gallery</button></div>
-        <div class="photos">${list.map(([p, i]) => photoCard(p, i, secs)).join('')}</div></div>`;
+        ${body}${cp}</div>`;
       }).join('');
   }
   function normaliseOrder(job) {
     const order = D.PHOTO_SECTIONS[job.type].map((s) => s.key);
-    job.photos = job.photos.map((p, i) => [p, i]).sort((a, b) => (order.indexOf(a[0].section) - order.indexOf(b[0].section)) || (a[1] - b[1])).map((x) => x[0]);
+    job.photos = job.photos.map((p, i) => [p, i]).sort((a, b) => (order.indexOf(a[0].section) - order.indexOf(b[0].section)) || ((a[0].unit || 0) - (b[0].unit || 0)) || (a[1] - b[1])).map((x) => x[0]);
   }
 
   // ---------- TESTS ----------
@@ -80,10 +104,7 @@
       <button class="btn ghost sm" data-act="addobj" data-p="tests.loadShare" data-tpl='{"n":"Anode","a":""}'>+ Anode</button>
       <button class="btn blue sm" data-act="fillanodes">Set anode rows from hull equipment</button>
       <p class="muted">System alarm and cofferdam comments are on the Text step.</p></div>
-      <div class="card"><h2>Cell plot OFF / ON</h2><label class="f"><span>Half-cell</span><select data-act-change="electrode"><option ${t.cellPlot.electrode === 'Zinc' ? 'selected' : ''}>Zinc</option><option ${t.cellPlot.electrode === 'Silver' ? 'selected' : ''}>Silver</option></select></label>
-      <p class="muted">${t.cellPlot.electrode === 'Silver' ? 'Ideal −850 mV · under −650 mV · over −1150 mV' : 'Ideal 220 mV · under 400 mV · over −50 mV'}</p>
-      <table class="ed"><tr><th>Position</th><th>Port OFF</th><th>Port ON</th><th>Stbd OFF</th><th>Stbd ON</th></tr>
-      ${t.cellPlot.rows.map((r, i) => `<tr><td>${inp(`tests.cellPlot.rows.${i}.pos`)}</td>${['pOff', 'pOn', 'sOff', 'sOn'].map((k) => uin(`tests.cellPlot.rows.${i}.${k}`, 'mV', { neg: true, check: 'cp' })).join('')}</tr>`).join('')}</table></div>`;
+      <div class="card"><h2>Cell plot OFF / ON</h2>${cellPlotHtml(t)}</div>`;
   }
 
   // ---------- SIGN-OFF ----------
@@ -154,5 +175,5 @@
   }
 
   window.Views = Object.assign(window.Views || {}, { photos: stepPhotos, tests: stepTests, signoff: stepSignoff, text: stepText, generate: stepGenerate, after: { generate: () => { const o = document.getElementById('genOut'); if (o) o.innerHTML = genOutHtml(); } } });
-  window.__steps = { normaliseOrder, countFromLabel, buildProposals, proposalsHtml, genOutHtml, sectionsFor };
+  window.__steps = { unitKind, normaliseOrder, countFromLabel, buildProposals, proposalsHtml, genOutHtml, sectionsFor };
 })();

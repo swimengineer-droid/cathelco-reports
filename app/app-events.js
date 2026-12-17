@@ -60,6 +60,7 @@
     const act = el.dataset.actChange;
     if (!act) return;
     const t = S.job.tests;
+    if (act === 'moveunit') { S.job.photos[+el.dataset.i].unit = +el.value; ST.normaliseOrder(S.job); }
     if (act === 'movesec') { S.job.photos[+el.dataset.i].section = el.value; ST.normaliseOrder(S.job); }
     if (act === 'refcount') {
       const n = +el.value; t.refCount = n;
@@ -78,7 +79,7 @@
   $('#steps').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b) go(b.dataset.step); });
 
   // ---------- file inputs ----------
-  function pick(sec, camera) { S.pending = sec; const i = camera ? $('#camInput') : $('#galInput'); i.value = ''; i.click(); }
+  function pick(sec, camera, unit) { S.pending = sec; S.pendingUnit = +unit || 0; const i = camera ? $('#camInput') : $('#galInput'); i.value = ''; i.click(); }
   async function onFiles(files) {
     const sec = S.pending; if (!sec || !files.length || !S.job) return;
     await busy(`Saving ${files.length} photo(s)…`, async () => {
@@ -89,8 +90,8 @@
         else if (sec === 'signoff') { S.job.signoff = S.job.signoff || {}; S.job.signoff.photoId = ph.id; }
         else {
           const def = (D.PHOTO_SECTIONS[S.job.type].find((s) => s.key === sec) || { titles: [] }).titles;
-          const same = S.job.photos.filter((p) => p.section === sec).length;
-          S.job.photos.push({ id: ph.id, section: sec, title: def.length === 1 || (sec.endsWith('_unit') && same === 0) ? def[0] || '' : '', caption: '', w: ph.w, h: ph.h });
+          const same = S.job.photos.filter((p) => p.section === sec && (p.unit || 0) === (S.pendingUnit || 0)).length;
+          S.job.photos.push({ id: ph.id, section: sec, unit: S.pendingUnit || 0, title: def.length === 1 || (sec.endsWith('_unit') && same === 0) ? def[0] || '' : '', caption: '', w: ph.w, h: ph.h });
         }
       }
       ST.normaliseOrder(S.job);
@@ -168,7 +169,14 @@
     confirmall() { if (confirm('Mark every copied field as checked?')) { S.job.unconfirmed = []; save(); render(); } },
     addrow(b) { const a = getP(S.job, b.dataset.p) || []; a.push(Array(+b.dataset.n).fill('')); setP(S.job, b.dataset.p, a); save(); render(); },
     addobj(b) { const a = getP(S.job, b.dataset.p) || []; a.push(JSON.parse(b.dataset.tpl)); setP(S.job, b.dataset.p, a); save(); render(); },
-    delrow(b) { const a = getP(S.job, b.dataset.p); const i = +b.dataset.i; a.splice(i, 1); reindexUnconfirmed(b.dataset.p, i); save(); render(); },
+    delrow(b) {
+      const a = getP(S.job, b.dataset.p); const i = +b.dataset.i; a.splice(i, 1); reindexUnconfirmed(b.dataset.p, i);
+      if (b.dataset.p === 'iccpUnits' || b.dataset.p === 'mgpsUnits') {
+        S.job.photos.forEach((p) => { if (ST.unitKind(p.section) !== b.dataset.p) return; const u = p.unit || 0; if (u === i) p.unit = 0; else if (u > i) p.unit = u - 1; });
+        ST.normaliseOrder(S.job);
+      }
+      save(); render();
+    },
     addfield(b) { getP(S.job, b.dataset.p).push(['', '']); save(); render(); },
     addunit(b) {
       const a = getP(S.job, b.dataset.p);
@@ -176,8 +184,8 @@
       a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Panel type', ''], ['Serial no.', '']] });
       save(); render();
     },
-    cam(b) { pick(b.dataset.sec, true); },
-    gal(b) { pick(b.dataset.sec, false); },
+    cam(b) { pick(b.dataset.sec, true, b.dataset.unit); },
+    gal(b) { pick(b.dataset.sec, false, b.dataset.unit); },
     delvphoto() { S.job.vesselPhotoId = null; save(); render(); },
     qc(b) {
       const p = S.job.photos[+b.dataset.i];
@@ -191,7 +199,7 @@
     },
     mv(b) {
       const i = +b.dataset.i, d = +b.dataset.d, ph = S.job.photos;
-      let k = i + d; while (k >= 0 && k < ph.length && ph[k].section !== ph[i].section) k += d;
+      let k = i + d; while (k >= 0 && k < ph.length && (ph[k].section !== ph[i].section || (ph[k].unit || 0) !== (ph[i].unit || 0))) k += d;
       if (k < 0 || k >= ph.length) return;
       [ph[i], ph[k]] = [ph[k], ph[i]]; save(); render();
     },

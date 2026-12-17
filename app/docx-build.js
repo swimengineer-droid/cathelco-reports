@@ -155,6 +155,11 @@
     const t = job.text || {};
     const tests = job.tests || {};
     const inc = job.include || { iccp: true, mgps: true };
+    const UNIT_KIND = (sec) => (['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'].includes(sec) ? 'iccpUnits' : ['mgps_unit', 'mgps_inspection'].includes(sec) ? 'mgpsUnits' : null);
+    const unitsOf = (sec) => { const k = UNIT_KIND(sec); return k ? (job[k] || []) : []; };
+    const unitIdx = (p) => Math.min(p.unit || 0, Math.max(0, unitsOf(p.section).length - 1));
+    const unitName = (sec, i) => { const u = unitsOf(sec)[i] || {}; const loc = clean(((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1]); return (u.title || 'Unit ' + (i + 1)) + (loc ? ' \u2013 ' + loc : ''); };
+    const clean = (v) => String(v == null ? '' : v).trim();
     const photosIn = (sec) => (job.photos || []).filter((p) => p.section === sec && images[p.id]);
     const out = [];
 
@@ -171,14 +176,19 @@
       ])]) + spacer(200);
     }
     const noteAfter = (k) => (t[k + 'Note'] ? note(t[k + 'Note'].replace(/^note:\s*/i, '')) : '');
-    const photoRows = (sec) => photosIn(sec).map(photoRow).join('');
+    const photoRows = (sec) => {
+      const list = photosIn(sec), units = unitsOf(sec);
+      if (units.length < 2) return list.map(photoRow).join('');
+      return units.map((u, ui) => { const mine = list.filter((p) => unitIdx(p) === ui); return mine.length ? h2(unitName(sec, ui)) + mine.map(photoRow).join('') : ''; }).join('');
+    };
+    const idxTitle = (p) => (unitsOf(p.section).length > 1 ? `${p.title || p.caption || ''} \u2013 ${unitsOf(p.section)[unitIdx(p)].title || 'Unit ' + (unitIdx(p) + 1)}` : (p.title || p.caption || ''));
 
     function photoIndex(list) {
       const res = [];
       let n = 0;
       const capCell = (p, w, idx, maxW, maxH) => cell(w,
         para(I.drawing(p.id, images[p.id], maxW, maxH), { after: 80, before: 0, jc: 'center' }) +
-        para(run(idx + '.  ', { b: true, color: C.blue, sz: 18 }) + run(p.title || p.caption || '', { b: true, color: C.navy, sz: 18 }), { after: 0, before: 0, jc: 'center' }),
+        para(run(idx + '.  ', { b: true, color: C.blue, sz: 18 }) + run(idxTitle(p), { b: true, color: C.navy, sz: 18 }), { after: 0, before: 0, jc: 'center' }),
         { borders: NO_B, mar: [140, 120, 140, 120] });
       let i = 0;
       let firstTable = true;

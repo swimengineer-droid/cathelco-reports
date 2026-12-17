@@ -52,7 +52,26 @@
  "notes": "anything useful that does not fit above, one short sentence",
  "uncertain": ["fields you were unsure of"]
 }
-Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; Output like "24 V, 300 A"; Dated as "Month YYYY" when only a month is shown. Group consecutive identical hull equipment as a range with an en dash ("Anode 1 ${N} 4"). Hull equipment columns: number/name, equipment type, size or material. Panel location only if written. Do not invent a manufacturer: use "Cathelco" only if shown.`;
+Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; Output like "24 V, 300 A"; Dated as "Month YYYY" when only a month is shown. Group consecutive identical hull equipment as a range with an en dash ("Anode 1 ${N} 4"). Hull equipment columns: number/name, equipment type, size or material. Panel location only if written on the plate or label; otherwise leave it empty and do not list it as uncertain. On Cathelco rating plates the "CA" / "CA No." / "Contract No." number IS the serial number: put it in "Serial no." without the "CA" label (e.g. plate "CA No. 97449-3" -> "Serial no.": "97449-3"). Do not invent a manufacturer: use "Cathelco" only if shown.`;
+
+  // Map Claude's keys (e.g. "CA No.", "Serial number", "Supply") onto the app's field names.
+  function normUnit(u, keys) {
+    const out = {};
+    for (const [k0, v0] of Object.entries(u || {})) {
+      const k = String(k0).toLowerCase().replace(/[^a-z ]/g, ' ').trim();
+      let v = String(v0 == null ? '' : v0).trim();
+      let key = null;
+      if (/serial|^ca\b|^ca no|contract|^c a\b/.test(k)) { key = 'Serial no.'; v = v.replace(/^(ca|c\.a\.)\s*(no\.?|number)?\s*[:#]?\s*/i, ''); }
+      else if (/manufact|^make/.test(k)) key = 'Manufacturer';
+      else if (/location|position|fitted/.test(k)) key = 'Panel location';
+      else if (/date|year|built|manufactured/.test(k)) key = 'Dated';
+      else if (/input|supply/.test(k)) key = 'Input';
+      else if (/output|rating/.test(k)) key = 'Output';
+      else if (/type|model/.test(k)) key = 'Panel type';
+      if (key && keys.includes(key) && v && !out[key]) out[key] = v;
+    }
+    return out;
+  }
 
   async function read() {
     const content = [];
@@ -61,7 +80,11 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     const text = await AppStore.claude({ system: SYSTEM, content, maxTokens: 2500 });
     const s = text.indexOf('{'), e = text.lastIndexOf('}');
     if (s < 0) throw new Error('Claude did not return any details.');
-    return JSON.parse(text.slice(s, e + 1));
+    const r = JSON.parse(text.slice(s, e + 1));
+    r.iccpUnits = (r.iccpUnits || []).map((u) => normUnit(u, ICCP_KEYS));
+    r.mgpsUnits = (r.mgpsUnits || []).map((u) => normUnit(u, MGPS_KEYS));
+    r.uncertain = [].concat(r.uncertain || []).filter((x) => !/panel location|location/i.test(String(x)));
+    return r;
   }
 
   // ---------- proposals ----------

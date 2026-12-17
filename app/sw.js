@@ -1,5 +1,5 @@
 /* Offline cache for the Cathelco report app. Bump VERSION when files change. */
-const VERSION = 'cr-v1.1.0';
+const VERSION = 'cr-v1.1.1';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'template.js', 'zip.js', 'report-core.js', 'docx-build.js', 'print-view.js',
   'app-data.js', 'app-store.js', 'app.js', 'app-steps.js', 'app-events.js', 'app-sysread.js', 'sample-holmes.json', 'logo.png', 'footer.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });

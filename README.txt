@@ -5,6 +5,16 @@ An installable offline web app (PWA) for the Galaxy Z Fold 7 that compiles
 Cathelco ICCP / MGPS service reports on site and builds the Word (.docx)
 report on the phone, matching the house-style reports (Holmes, My Amoa, Amera).
 
+LIVE APP (set up 17 December 2026)
+----------------------------------
+Address:     https://swimengineer-droid.github.io/cathelco-reports/
+             (forwards to .../cathelco-reports/app/)
+Repository:  https://github.com/swimengineer-droid/cathelco-reports  (public)
+Pages:       Settings > Pages > Deploy from a branch > main / (root)
+Updating:    upload changed files into the repo's app folder, then change
+             VERSION at the top of app/sw.js so phones fetch the new version.
+Upload guide screenshots: the 'GitHub upload guide' folder.
+
 FOLDER CONTENTS
 ---------------
 app\                 The app. Upload the CONTENTS of this folder to GitHub Pages.

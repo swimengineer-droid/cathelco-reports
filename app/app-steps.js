@@ -68,43 +68,91 @@
     const s = /(\d+)\s*$/.exec(label || '');
     return s ? [+s[1]] : [];
   }
+
+  // ---------- per-unit test storage ----------
+  function unitTests(j, i) {
+    if (!i) return j.tests;
+    j.tests.more = j.tests.more || [];
+    if (!j.tests.more[i - 1]) { const n = D.newTests(j.type); delete n.cellPlot; j.tests.more[i - 1] = n; }
+    return j.tests.more[i - 1];
+  }
+  const baseOf = (i) => (i ? `tests.more.${i - 1}` : 'tests');
+  function mgpsTests(j, i) {
+    j.tests.mgps = j.tests.mgps || [];
+    if (!j.tests.mgps[i]) {
+      const an = (j.mgpsAnodes || []).filter((r) => r[0]).flatMap((r) => { const m = /^(.*?)(\d+)\s*[\u2013-]\s*(\d+)\s*$/.exec(r[0]); return m ? Array.from({ length: +m[3] - +m[2] + 1 }, (_, k) => `${m[1].trim()} ${+m[2] + k}`) : [r[0]]; });
+      j.tests.mgps[i] = { voltage: '', anodes: (an.length ? an : ['MG 1', 'MG 2', 'TC 1', 'TC 2']).map((n) => ({ n, set: '', disp: '', meas: '' })) };
+    }
+    return j.tests.mgps[i];
+  }
+  function curTab() {
+    const j = S.job, tabs = [];
+    if (j.include.iccp) (j.iccpUnits || [{}]).forEach((u, i) => tabs.push({ id: 'iccp:' + i, label: (j.iccpUnits || []).length > 1 ? (u.title || 'ICCP UNIT ' + (i + 1)) : 'ICCP' }));
+    if (j.include.mgps) (j.mgpsUnits || [{}]).forEach((u, i) => tabs.push({ id: 'mgps:' + i, label: (j.mgpsUnits || []).length > 1 ? (u.title || 'MGPS UNIT ' + (i + 1)) : 'MGPS' }));
+    if (!tabs.find((t) => t.id === S.testTab)) S.testTab = tabs.length ? tabs[0].id : null;
+    return { tabs, id: S.testTab };
+  }
+  /** Test values of the unit selected on the Tests page (used by the fill buttons). */
+  function curTests() { const { id } = curTab(); const [k, i] = (id || 'iccp:0').split(':'); return k === 'iccp' ? unitTests(S.job, +i) : mgpsTests(S.job, +i); }
+  function mgpsTestsHtml(i) {
+    const j = S.job, m = mgpsTests(j, i), B = `tests.mgps.${i}`;
+    const bad = (r) => { const d = RC.parseReading(r.disp).num, x = RC.parseReading(r.meas).num; return d != null && x != null && Math.abs(d - x) > 0.5; };
+    return `<div class="card"><h2>MGPS output voltage test</h2><p class="muted" style="margin-top:0">Voltage from each anode cable to ground (normally 12 V).</p>
+      <table class="ed"><tr><th>Measured voltage</th></tr><tr>${uin(B + '.voltage', 'V', { ph: '12' })}</tr></table></div>
+      <div class="card"><h2>MGPS current output</h2><p class="muted" style="margin-top:0">Displayed current must match the measured current at each anode (± 0.5 A).</p>
+      <table class="ed"><tr><th>Anode</th><th>Setting</th><th>Displayed</th><th>Measured</th><th></th></tr>
+      ${m.anodes.map((r, ri) => `<tr><td style="width:24%">${inp(`${B}.anodes.${ri}.n`)}</td>${uin(`${B}.anodes.${ri}.set`, 'A')}${uin(`${B}.anodes.${ri}.disp`, 'A')}<td class="${bad(r) ? 'bad' : ''}"><div class="unit"><input data-b="${B}.anodes.${ri}.meas" value="${esc(r.meas)}" inputmode="decimal"><em>A</em></div></td>${delBtn(B + '.anodes', ri)}</tr>`).join('')}</table>
+      <button class="btn ghost sm" data-act="addobj" data-p="${B}.anodes" data-tpl='{"n":"","set":"","disp":"","meas":""}'>+ Anode</button>
+      <p class="muted">Comments go in "MGPS testing" on the Text page.</p></div>`;
+  }
   function stepTests() {
-    const j = S.job, t = j.tests;
-    if (!j.include.iccp) return '<div class="card"><p class="muted">ICCP is not included in this job, so there are no ICCP test forms.</p></div>';
+    const j = S.job;
+    const { tabs, id } = curTab();
+    if (!tabs.length) return '<div class="card"><p class="muted">Neither ICCP nor MGPS is included in this job.</p></div>';
+    const bar = tabs.length > 1 ? `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${tabs.map((t) => `<button data-act="testtab" data-tab="${t.id}" class="${t.id === id ? 'on' : ''}">${esc(t.label)}</button>`).join('')}</div>` : '';
+    const [k, i] = id.split(':');
+    let html;
+    if (k === 'iccp') { unitTests(j, +i); html = iccpTestsHtml(baseOf(+i)); }
+    else html = mgpsTestsHtml(+i);
+    const cp = j.type !== 'DD' && j.include.iccp && j.tests.cellPlot ? `<div class="card"><h2>Cell plot OFF / ON <span class="pill">whole hull</span></h2>${cellPlotHtml(j.tests)}</div>` : '';
+    return bar + html + (k === 'iccp' ? cp : '');
+  }
+
+  function iccpTestsHtml(B) {
+    const j = S.job, t = getP(j, B);
     if (j.type === 'DD') {
       return `<div class="card"><h2>ICCP undocking tests</h2><p class="muted">Insulation resistance of each anode / reference electrode cable: <b>O.L. is good</b>. Enclosure earths must be <b>&lt; 0.2 Ω</b>. Units are added automatically.</p>
         <button class="btn blue sm" data-act="filltests">Fill rows from hull equipment</button></div>` +
-        (t.undocking || []).map((g, gi) => `<div class="card"><div class="tbar"><input data-b="tests.undocking.${gi}.group" value="${esc(g.group)}" list="dl-grp"><button class="btn red sm" data-act="delrow" data-p="tests.undocking" data-i="${gi}">✕</button></div>
+        (t.undocking || []).map((g, gi) => `<div class="card"><div class="tbar"><input data-b="${B}.undocking.${gi}.group" value="${esc(g.group)}" list="dl-grp"><button class="btn red sm" data-act="delrow" data-p="${B}.undocking" data-i="${gi}">✕</button></div>
         <datalist id="dl-grp"><option>AFT<option>FORWARD<option>PORT<option>STARBOARD</datalist>
         <table class="ed"><tr><th>Anode / electrode no.</th><th>Type</th><th>Resistance</th><th></th></tr>
-        ${(g.rows || []).map((r, ri) => { const base = `tests.undocking.${gi}.rows.${ri}`; const earth = RC.isEarthRow(r.no) || /n\/a/i.test(r.type || ''); return `<tr><td>${inp(base + '.no')}</td><td>${inp(base + '.type', { list: 'dl-eqtype' })}</td>${uin(base + '.value', '', { check: earth ? 'earth' : 'ins', list: 'dl-ol', ph: earth ? '< 0.2' : 'O.L. / 19 MΩ' })}${delBtn(`tests.undocking.${gi}.rows`, ri)}</tr>`; }).join('')}</table>
-        <button class="btn ghost sm" data-act="addobj" data-p="tests.undocking.${gi}.rows" data-tpl='{"no":"","type":"","value":"O.L."}'>+ Add row</button></div>`).join('') +
-        `<button class="btn ghost" data-act="addobj" data-p="tests.undocking" data-tpl='{"group":"FORWARD","rows":[]}'>+ Add group (e.g. FORWARD)</button>
+        ${(g.rows || []).map((r, ri) => { const base = `${B}.undocking.${gi}.rows.${ri}`; const earth = RC.isEarthRow(r.no) || /n\/a/i.test(r.type || ''); return `<tr><td>${inp(base + '.no')}</td><td>${inp(base + '.type', { list: 'dl-eqtype' })}</td>${uin(base + '.value', '', { check: earth ? 'earth' : 'ins', list: 'dl-ol', ph: earth ? '< 0.2' : 'O.L. / 19 MΩ' })}${delBtn(`${B}.undocking.${gi}.rows`, ri)}</tr>`; }).join('')}</table>
+        <button class="btn ghost sm" data-act="addobj" data-p="${B}.undocking.${gi}.rows" data-tpl='{"no":"","type":"","value":"O.L."}'>+ Add row</button></div>`).join('') +
+        `<button class="btn ghost" data-act="addobj" data-p="${B}.undocking" data-tpl='{"group":"FORWARD","rows":[]}'>+ Add group (e.g. FORWARD)</button>
         <p class="muted">Type values like <b>O.L.</b>, <b>&lt; 0.2</b> (Ω added), <b>19 MΩ</b>, <b>350 kΩ</b>. Flags turn red when a value is out of range.</p>`;
     }
     const nRef = Math.max(1, +t.refCount || 2);
     const refTds = (base) => Array.from({ length: nRef }, (_, i) => uin(`${base}.refs.${i}`, 'mV', { neg: true })).join('');
     return `<div class="card"><h2>System checklist</h2><button class="btn blue sm" data-act="fillchecklist">Fill serial / size from ICCP unit</button>
-      <table class="ed">${(t.checklist || []).map((c, i) => `<tr><td style="width:58%;font-size:13px">${esc((RC.CHECKLIST[i] || {}).q || c.q)}</td><td>${inp(`tests.checklist.${i}.a`, { list: 'dl-yesno' })}</td></tr>`).join('')}</table></div>
+      <table class="ed">${(t.checklist || []).map((c, i) => `<tr><td style="width:58%;font-size:13px">${esc((RC.CHECKLIST[i] || {}).q || c.q)}</td><td>${inp(`${B}.checklist.${i}.a`, { list: 'dl-yesno' })}</td></tr>`).join('')}</table></div>
       <div class="card"><h2>Unit switched off, cables disconnected</h2>
-      <h3>Mains input voltage</h3><table class="ed"><tr><th>Measurement</th><th>Voltage</th><th></th></tr>${(t.mains || []).map((r, i) => `<tr><td>${inp(`tests.mains.${i}.m`)}</td>${uin(`tests.mains.${i}.v`, 'V')}${delBtn('tests.mains', i)}</tr>`).join('')}</table>
-      <button class="btn ghost sm" data-act="addobj" data-p="tests.mains" data-tpl='{"m":"","v":""}'>+ Row</button>
-      <h3>Anode back EMF</h3><table class="ed"><tr><th>Anode</th><th>Back EMF</th><th>Resistance</th><th></th></tr>${(t.backEmf || []).map((r, i) => `<tr><td style="width:60px">${inp(`tests.backEmf.${i}.n`)}</td>${uin(`tests.backEmf.${i}.emf`, 'mV')}${uin(`tests.backEmf.${i}.res`, '', { check: 'ins', list: 'dl-ol' })}${delBtn('tests.backEmf', i)}</tr>`).join('')}</table>
-      <button class="btn ghost sm" data-act="addobj" data-p="tests.backEmf" data-tpl='{"n":"","emf":"","res":"O.L."}'>+ Anode</button>
-      <h3>Measured reference cell potentials</h3><table class="ed"><tr><th>Cell</th><th>Potential</th><th>Resistance</th><th></th></tr>${(t.refCells || []).map((r, i) => `<tr><td style="width:60px">${inp(`tests.refCells.${i}.n`)}</td>${uin(`tests.refCells.${i}.pot`, 'mV', { neg: true })}${uin(`tests.refCells.${i}.res`, '', { check: 'ins', list: 'dl-ol' })}${delBtn('tests.refCells', i)}</tr>`).join('')}</table>
-      <button class="btn ghost sm" data-act="addobj" data-p="tests.refCells" data-tpl='{"n":"","pot":"","res":"O.L."}'>+ Cell</button>
-      <h3>Earth continuity (must be &lt; 0.2 Ω)</h3><table class="ed"><tr><th>Earth check</th><th>Result</th><th></th></tr>${(t.earth || []).map((r, i) => `<tr><td>${inp(`tests.earth.${i}.m`)}</td>${uin(`tests.earth.${i}.v`, 'Ω', { check: 'earth', list: 'dl-ol' })}${delBtn('tests.earth', i)}</tr>`).join('')}</table></div>
+      <h3>Mains input voltage</h3><table class="ed"><tr><th>Measurement</th><th>Voltage</th><th></th></tr>${(t.mains || []).map((r, i) => `<tr><td>${inp(`${B}.mains.${i}.m`)}</td>${uin(`${B}.mains.${i}.v`, 'V')}${delBtn(`${B}.mains`, i)}</tr>`).join('')}</table>
+      <button class="btn ghost sm" data-act="addobj" data-p="${B}.mains" data-tpl='{"m":"","v":""}'>+ Row</button>
+      <h3>Anode back EMF</h3><table class="ed"><tr><th>Anode</th><th>Back EMF</th><th>Resistance</th><th></th></tr>${(t.backEmf || []).map((r, i) => `<tr><td style="width:60px">${inp(`${B}.backEmf.${i}.n`)}</td>${uin(`${B}.backEmf.${i}.emf`, 'mV')}${uin(`${B}.backEmf.${i}.res`, '', { check: 'ins', list: 'dl-ol' })}${delBtn(`${B}.backEmf`, i)}</tr>`).join('')}</table>
+      <button class="btn ghost sm" data-act="addobj" data-p="${B}.backEmf" data-tpl='{"n":"","emf":"","res":"O.L."}'>+ Anode</button>
+      <h3>Measured reference cell potentials</h3><table class="ed"><tr><th>Cell</th><th>Potential</th><th>Resistance</th><th></th></tr>${(t.refCells || []).map((r, i) => `<tr><td style="width:60px">${inp(`${B}.refCells.${i}.n`)}</td>${uin(`${B}.refCells.${i}.pot`, 'mV', { neg: true })}${uin(`${B}.refCells.${i}.res`, '', { check: 'ins', list: 'dl-ol' })}${delBtn(`${B}.refCells`, i)}</tr>`).join('')}</table>
+      <button class="btn ghost sm" data-act="addobj" data-p="${B}.refCells" data-tpl='{"n":"","pot":"","res":"O.L."}'>+ Cell</button>
+      <h3>Earth continuity (must be &lt; 0.2 Ω)</h3><table class="ed"><tr><th>Earth check</th><th>Result</th><th></th></tr>${(t.earth || []).map((r, i) => `<tr><td>${inp(`${B}.earth.${i}.m`)}</td>${uin(`${B}.earth.${i}.v`, 'Ω', { check: 'earth', list: 'dl-ol' })}${delBtn(`${B}.earth`, i)}</tr>`).join('')}</table></div>
       <div class="card"><h2>Testing continued</h2>
       <label class="f"><span>Number of reference cells shown on the display</span><select data-act-change="refcount">${[1, 2, 3, 4].map((n) => `<option ${n === nRef ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <h3>Automatic mode</h3><table class="ed"><tr><th>Output</th><th>Current</th><th>Voltage</th>${Array.from({ length: nRef }, (_, i) => `<th>Ref ${i + 1}</th>`).join('')}</tr>
-      <tr>${uin('tests.auto.output', '%')}${uin('tests.auto.current', 'A')}${uin('tests.auto.voltage', 'V')}${refTds('tests.auto')}</tr></table>
+      <tr>${uin(`${B}.auto.output`, '%')}${uin(`${B}.auto.current`, 'A')}${uin(`${B}.auto.voltage`, 'V')}${refTds(`${B}.auto`)}</tr></table>
       <h3>Manual mode</h3><table class="ed"><tr><th>%</th><th>Voltage</th><th>Current</th>${Array.from({ length: nRef }, (_, i) => `<th>Ref ${i + 1}</th>`).join('')}</tr>
-      ${(t.manual || []).map((r, i) => `<tr><td style="width:44px;text-align:center"><b>${r.pct}</b></td>${uin(`tests.manual.${i}.v`, 'V')}${uin(`tests.manual.${i}.a`, 'A')}${refTds(`tests.manual.${i}`)}</tr>`).join('')}</table>
-      <h3>Load share at 20 %</h3><table class="ed"><tr><th>Anode</th><th>Load</th><th></th></tr>${(t.loadShare || []).map((r, i) => `<tr><td>${inp(`tests.loadShare.${i}.n`)}</td>${uin(`tests.loadShare.${i}.a`, 'A')}${delBtn('tests.loadShare', i)}</tr>`).join('')}</table>
-      <button class="btn ghost sm" data-act="addobj" data-p="tests.loadShare" data-tpl='{"n":"Anode","a":""}'>+ Anode</button>
+      ${(t.manual || []).map((r, i) => `<tr><td style="width:44px;text-align:center"><b>${r.pct}</b></td>${uin(`${B}.manual.${i}.v`, 'V')}${uin(`${B}.manual.${i}.a`, 'A')}${refTds(`${B}.manual.${i}`)}</tr>`).join('')}</table>
+      <h3>Load share at 20 %</h3><table class="ed"><tr><th>Anode</th><th>Load</th><th></th></tr>${(t.loadShare || []).map((r, i) => `<tr><td>${inp(`${B}.loadShare.${i}.n`)}</td>${uin(`${B}.loadShare.${i}.a`, 'A')}${delBtn(`${B}.loadShare`, i)}</tr>`).join('')}</table>
+      <button class="btn ghost sm" data-act="addobj" data-p="${B}.loadShare" data-tpl='{"n":"Anode","a":""}'>+ Anode</button>
       <button class="btn blue sm" data-act="fillanodes">Set anode rows from hull equipment</button>
-      <p class="muted">System alarm and cofferdam comments are on the Text step.</p></div>
-      <div class="card"><h2>Cell plot OFF / ON</h2>${cellPlotHtml(t)}</div>`;
+      <p class="muted">System alarm and cofferdam comments are on the Text step.</p></div>`;
   }
 
   // ---------- SIGN-OFF ----------
@@ -175,5 +223,5 @@
   }
 
   window.Views = Object.assign(window.Views || {}, { photos: stepPhotos, tests: stepTests, signoff: stepSignoff, text: stepText, generate: stepGenerate, after: { generate: () => { const o = document.getElementById('genOut'); if (o) o.innerHTML = genOutHtml(); } } });
-  window.__steps = { unitKind, normaliseOrder, countFromLabel, buildProposals, proposalsHtml, genOutHtml, sectionsFor };
+  window.__steps = { unitTests, mgpsTests, curTests, unitKind, normaliseOrder, countFromLabel, buildProposals, proposalsHtml, genOutHtml, sectionsFor };
 })();

@@ -278,6 +278,32 @@
       if (inc.mgps && t.findingsMgps) { out.push(h2('MGPS')); out.push(blocks(t.findingsMgps)); }
       if (t.findingsOther) out.push(blocks(t.findingsOther));
     };
+    const mgpsTesting = () => {
+      if (!inc.mgps) return;
+      const mus = (job.mgpsUnits && job.mgpsUnits.length) ? job.mgpsUnits : [{}];
+      const list = mus.map((uu, ui) => ({ uu, ui, m: ((tests.mgps || [])[ui]) })).filter(({ m }) => m && (String(m.voltage || '').trim() || (m.anodes || []).some((r) => [r.set, r.disp, r.meas].some((v) => String(v || '').trim()))));
+      if (!list.length) return;
+      out.push(h1('MGPS System Testing'));
+      list.forEach(({ uu, ui, m }) => {
+        if (mus.length > 1) out.push(h2(uu.title || 'MGPS UNIT ' + (ui + 1)));
+        if (String(m.voltage || '').trim()) {
+          out.push(h2('Output voltage test'));
+          out.push(body(`The anodes were tested in turn to check the output voltage from the control panel. A voltage of ${R.withUnit(m.voltage, 'V')} was recorded from each anode cable to ground.`));
+        }
+        const rows = (m.anodes || []).filter((r) => r.n && [r.set, r.disp, r.meas].some((v) => String(v || '').trim()));
+        if (rows.length) {
+          out.push(h2('Current output'));
+          out.push(body('Each anode terminal within the control panel was tested in turn to check that the current displayed on the panel matches the actual current output.', { keepNext: true }));
+          const off = (r) => { const d = R.parseReading(r.disp).num, x = R.parseReading(r.meas).num; return d != null && x != null && Math.abs(d - x) > 0.5; };
+          out.push(dataTable(null, ['Anode', 'Setting', 'Displayed', 'Measured'], rows.map((r) => [r.n, R.withUnit(r.set, 'A'), R.withUnit(r.disp, 'A'), { t: R.withUnit(r.meas, 'A'), color: off(r) ? C.red : null }]), [2256, 2257, 2257, 2257]));
+          const bad = rows.filter(off);
+          const both = rows.filter((r) => R.parseReading(r.disp).num != null && R.parseReading(r.meas).num != null);
+          if (bad.length) out.push(body(`The displayed current did not match the measured current (\u00b1 0.5 A) at ${bad.map((r) => r.n).join(', ')}.`));
+          else if (both.length) out.push(body('All anodes\u2019 displayed current output matched the measured current output (\u00b1 0.5 A).'));
+        }
+      });
+      out.push(blocks(t.mgpsTesting));
+    };
     const spares = () => {
       const sp = (job.spares || []).filter((r) => r[1]);
       if (!sp.length) return;
@@ -305,22 +331,27 @@
         if (t.dockBottom || photosIn('dock_bottom').length) { out.push(h1('Dock Bottom Inspection')); out.push(blocks(t.dockBottom, photosIn('dock_bottom').length > 0)); out.push(photoRows('dock_bottom')); out.push(noteAfter('dockBottom')); }
         if (t.replacement || photosIn('replacement').length) { out.push(h1('Hull Equipment Replacement', true)); out.push(blocks(t.replacement, photosIn('replacement').length > 0)); out.push(photoRows('replacement')); out.push(noteAfter('replacement')); }
         if (t.cofferdams || photosIn('cofferdams').length) { out.push(h1(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(t.cofferdams, photosIn('cofferdams').length > 0)); out.push(photoRows('cofferdams')); out.push(noteAfter('cofferdams')); }
-        const und = (tests.undocking || []).filter((g2) => (g2.rows || []).length);
-        if (und.length || photosIn('undocking').length) {
+        const iccpList = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
+        const undByUnit = iccpList.map((uu, ui) => ({ uu, ui, groups: ((ui ? ((tests.more || [])[ui - 1] || {}) : tests).undocking || []).filter((g2) => (g2.rows || []).length) }));
+        if (undByUnit.some((x) => x.groups.length) || photosIn('undocking').length) {
           out.push(h1('ICCP: Undocking Tests'));
           out.push(body('Electrical undocking tests were carried out on all hull equipment. Results are shown below.'));
-          und.forEach((grp, gi) => {
-            const tb = dataTable(grp.group || 'RESULTS', ['Anode / electrode no.', 'Equipment type', 'Resistance'],
-              grp.rows.map((r) => [r.no, { t: r.type || 'N/A' }, resColour(r.no, r.type, r.value)]), [4000, 2700, 2327]);
-            out.push(gi === und.length - 1 ? tb.replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, '') : tb);
+          undByUnit.filter((x) => x.groups.length).forEach(({ uu, ui, groups }) => {
+            if (iccpList.length > 1) out.push(h2(uu.title || 'ICCP UNIT ' + (ui + 1)));
+            groups.forEach((grp, gi) => {
+              const tb = dataTable(grp.group || 'RESULTS', ['Anode / electrode no.', 'Equipment type', 'Resistance'],
+                grp.rows.map((r) => [r.no, { t: r.type || 'N/A' }, resColour(r.no, r.type, r.value)]), [4000, 2700, 2327]);
+              out.push(gi === groups.length - 1 ? tb.replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, '') : tb);
+            });
+            out.push(olNote());
           });
-          out.push(olNote());
           out.push(blocks(t.undocking));
           out.push(photoRows('undocking'));
         }
       }
       mgpsDesc(false);
       if (inc.mgps && (t.mgpsInspection || photosIn('mgps_inspection').length)) { out.push(h1('MGPS Inspection')); out.push(blocks(t.mgpsInspection, photosIn('mgps_inspection').length > 0)); out.push(photoRows('mgps_inspection')); out.push(noteAfter('mgpsInspection')); }
+      mgpsTesting();
       spares();
       closing(false);
       const add = photosIn('additional');
@@ -333,40 +364,48 @@
       mgpsDesc(false);
       findings();
       if (inc.iccp) {
-        out.push(h1('ICCP System Testing'));
-        const cl = (tests.checklist || []).map((c, i) => [(R.CHECKLIST[i] || {}).q || c.q, c.a]);
+        const iccpList = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
+        const has = (x) => x && [...(x.mains || []).map((r) => r.v), ...(x.backEmf || []).map((r) => r.emf), ...(x.refCells || []).map((r) => r.pot), ...Object.values(x.auto || {}).flat(), ...(x.manual || []).flatMap((r) => [r.v, r.a]), ...(x.loadShare || []).map((r) => r.a)].some((v) => String(v || '').trim());
+        const shown = iccpList.map((uu, ui) => ({ uu, ui, tt: ui ? (tests.more || [])[ui - 1] : tests })).filter(({ ui, tt }) => ui === 0 || has(tt));
+        shown.forEach(({ uu, ui, tt }, si) => {
+        const sfx = iccpList.length > 1 ? ': ' + (uu.title || 'ICCP UNIT ' + (ui + 1)) : '';
+        const last = si === shown.length - 1;
+        out.push(h1('ICCP System Testing' + sfx));
+        const cl = (tt.checklist || []).map((c, i) => [(R.CHECKLIST[i] || {}).q || c.q, c.a]);
         if (cl.length) out.push(dataTable('SYSTEM CHECKLIST', ['Check', 'Result'], cl, [5800, 3227]));
         out.push(h2('Unit switched off with cables disconnected'));
-        if ((tests.mains || []).length) out.push(dataTable('MAINS INPUT VOLTAGE', ['Measurement', 'Voltage'], tests.mains.map((r) => [r.m, R.withUnit(r.v, 'V')]), [4513, 4514]));
-        if ((tests.backEmf || []).length) out.push(dataTable('ANODE BACK EMF', ['Anode', 'Back EMF', 'Resistance'], tests.backEmf.map((r) => [r.n, R.withUnit(r.emf, 'mV'), resColour('anode', 'x', r.res)]), [3009, 3009, 3009]));
-        if ((tests.refCells || []).length) out.push(dataTable('MEASURED REFERENCE CELL POTENTIAL' + (tests.refCells.length > 1 ? 'S' : ''), ['Reference cell', 'Potential', 'Resistance'], tests.refCells.map((r) => [r.n, R.withUnit(r.pot, 'mV'), resColour('ref', 'x', r.res)]), [3009, 3009, 3009]).replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, ''));
+        if ((tt.mains || []).length) out.push(dataTable('MAINS INPUT VOLTAGE', ['Measurement', 'Voltage'], tt.mains.map((r) => [r.m, R.withUnit(r.v, 'V')]), [4513, 4514]));
+        if ((tt.backEmf || []).length) out.push(dataTable('ANODE BACK EMF', ['Anode', 'Back EMF', 'Resistance'], tt.backEmf.map((r) => [r.n, R.withUnit(r.emf, 'mV'), resColour('anode', 'x', r.res)]), [3009, 3009, 3009]));
+        if ((tt.refCells || []).length) out.push(dataTable('MEASURED REFERENCE CELL POTENTIAL' + (tt.refCells.length > 1 ? 'S' : ''), ['Reference cell', 'Potential', 'Resistance'], tt.refCells.map((r) => [r.n, R.withUnit(r.pot, 'mV'), resColour('ref', 'x', r.res)]), [3009, 3009, 3009]).replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, ''));
         out.push(olNote());
-        if ((tests.earth || []).length) out.push(dataTable('EARTH CONTINUITY', ['Earth check', 'Result'], tests.earth.map((r) => [r.m, { t: R.withUnit(r.v, 'Ω'), color: R.earthProblem(r.v) ? C.red : null }]), [5800, 3227]));
-        out.push(blocks(t.testing));
+        if ((tt.earth || []).length) out.push(dataTable('EARTH CONTINUITY', ['Earth check', 'Result'], tt.earth.map((r) => [r.m, { t: R.withUnit(r.v, 'Ω'), color: R.earthProblem(r.v) ? C.red : null }]), [5800, 3227]));
+        if (last) out.push(blocks(t.testing));
 
-        out.push(h1('ICCP System Testing (continued)', true));
-        const nRef = Math.max(1, +tests.refCount || 2);
+        out.push(h1('ICCP System Testing' + sfx + ' (continued)', true));
+        const nRef = Math.max(1, +tt.refCount || 2);
         const refHdr = Array.from({ length: nRef }, (_, i) => `Ref. cell ${i + 1}`);
         const cw = (n) => { const w = Math.floor(W / n); return Array.from({ length: n }, (_, i) => (i === n - 1 ? W - w * (n - 1) : w)); };
         out.push(h2('Automatic mode tests'));
         out.push(body('The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:', { keepNext: true }));
-        const au = tests.auto || {};
+        const au = tt.auto || {};
         out.push(dataTable(null, ['Output', 'Current', 'Voltage', ...refHdr], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]], cw(3 + nRef)));
-        out.push(blocks(t.autoMode));
+        if (last) out.push(blocks(t.autoMode));
         out.push(h2('Manual mode tests'));
         out.push(body('The system was then switched into manual mode to further test its functionality.', { keepNext: true }));
-        out.push(dataTable(null, ['System %', 'Voltage', 'Current', ...refHdr], (tests.manual || []).map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))]), cw(3 + nRef)));
-        out.push(blocks(t.manualMode));
-        if ((tests.loadShare || []).length) {
+        out.push(dataTable(null, ['System %', 'Voltage', 'Current', ...refHdr], (tt.manual || []).map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))]), cw(3 + nRef)));
+        if (last) out.push(blocks(t.manualMode));
+        if ((tt.loadShare || []).length) {
           out.push(h2('Load share test at 20 %'));
           out.push(body('With the system operating at 20 %, the following loads were recorded at each anode:', { keepNext: true }));
-          out.push(dataTable(null, ['Anode', 'Load'], tests.loadShare.map((r) => [r.n, R.withUnit(r.a, 'A')]), [4513, 4514]));
-          out.push(blocks(t.loadShare));
+          out.push(dataTable(null, ['Anode', 'Load'], tt.loadShare.map((r) => [r.n, R.withUnit(r.a, 'A')]), [4513, 4514]));
+          if (last) out.push(blocks(t.loadShare));
         }
-        if (t.alarm) { out.push(h2('System alarm')); out.push(blocks(t.alarm)); }
-        if (t.cofferdams) { out.push(h2(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(t.cofferdams)); }
+        if (last && t.alarm) { out.push(h2('System alarm')); if (last) out.push(blocks(t.alarm)); }
+        if (last && t.cofferdams) { out.push(h2(job.cofferdamTitle || 'Cofferdams')); if (last) out.push(blocks(t.cofferdams)); }
+        });
       }
       if (inc.mgps && t.mgpsInspection) { out.push(h1('MGPS Inspection')); out.push(blocks(t.mgpsInspection)); }
+      mgpsTesting();
       const cp = tests.cellPlot;
       if (inc.iccp && cp && (cp.rows || []).some((r) => r.pOff || r.pOn || r.sOff || r.sOn)) {
         const el = cp.electrode || 'Zinc';

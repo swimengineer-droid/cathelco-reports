@@ -1,6 +1,6 @@
 /* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
 (function (g) {
-  g.APP_VERSION = '1.3.0';
+  g.APP_VERSION = '1.4.0';
   const N = '–';
 
   const JOB_TYPES = {
@@ -118,6 +118,7 @@
       ['undocking', 'Undocking Tests – comments', ''],
       ['mgpsDesc', 'MGPS System Description – notes', ''],
       ['mgpsInspection', 'MGPS Inspection', ''],
+      ['mgpsTesting', 'MGPS testing – comments', 'Shown under the MGPS test results'],
       ['conclusion', 'Conclusion', ''],
       ['recommendations', 'Recommendations', ''],
     ],
@@ -136,6 +137,7 @@
       ['alarm', 'System alarm', ''],
       ['cofferdams', 'Cofferdams (and junction boxes)', ''],
       ['mgpsInspection', 'MGPS Inspection', ''],
+      ['mgpsTesting', 'MGPS testing – comments', 'Shown under the MGPS test results'],
       ['cellPlot', 'Cell plot – comments', ''],
       ['conclusion', 'Conclusion', ''],
       ['recommendations', 'Recommendations', ''],

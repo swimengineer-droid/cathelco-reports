@@ -168,43 +168,60 @@
     if (so.vessel && v.name && so.vessel.trim().toUpperCase() !== v.name.trim().toUpperCase()) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off vessel "${so.vessel}" differs from job vessel "${v.name}"` });
     if (so.caRef && job.cover?.caRef && so.caRef.replace(/\D/g, '') !== String(job.cover.caRef).replace(/\D/g, '')) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off CA ref "${so.caRef}" differs from job CA ref "${job.cover.caRef}"` });
 
+    // Per-unit ICCP tests (unit 1 lives in job.tests, further units in job.tests.more)
+    const iccpUnits = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
+    iccpUnits.forEach((uu, ui) => {
+      const t = ui ? ((job.tests || {}).more || [])[ui - 1] : (job.tests || {});
+      if (!t) return;
+      const W = (w) => (iccpUnits.length > 1 ? `${w} (${uu.title || 'ICCP UNIT ' + (ui + 1)})` : w);
+      const nomU = nominalVoltage({ iccpUnits: [iccpUnits[ui]] });
     // Undocking tests
     for (const grp of t.undocking || []) for (const r of grp.rows || []) {
       const p = isEarthRow(r.no) || /n\/a/i.test(r.type || '') ? earthProblem(r.value) : insulationProblem(r.value);
-      if (p) out.push({ level: 'error', where: 'Undocking tests', msg: `${r.no}: ${p}` });
+      if (p) out.push({ level: 'error', where: W('Undocking tests'), msg: `${r.no}: ${p}` });
     }
     // RCV tests
-    for (const r of t.earth || []) { const p = earthProblem(r.v); if (p) out.push({ level: 'error', where: 'Earth continuity', msg: `${r.m}: ${p}` }); }
-    for (const r of t.backEmf || []) { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: 'Anode back EMF', msg: `Anode ${r.n}: ${p}` }); }
-    for (const r of t.refCells || []) { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: 'Reference cells', msg: `Ref. cell ${r.n}: ${p}` }); }
-    const nom = nominalVoltage(job);
+    for (const r of t.earth || []) { const p = earthProblem(r.v); if (p) out.push({ level: 'error', where: W('Earth continuity'), msg: `${r.m}: ${p}` }); }
+    for (const r of t.backEmf || []) { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: W('Anode back EMF'), msg: `Anode ${r.n}: ${p}` }); }
+    for (const r of t.refCells || []) { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: W('Reference cells'), msg: `Ref. cell ${r.n}: ${p}` }); }
+    const nom = nomU;
     if (nom) for (const r of t.mains || []) {
       if (/g$/i.test((r.m || '').trim())) continue;
       const n = parseReading(r.v).num;
-      if (n != null && Math.abs(n - nom) / nom > 0.1) out.push({ level: 'warn', where: 'Mains input', msg: `${r.m} = ${n} V is more than 10 % from the ${nom} V nominal input` });
+      if (n != null && Math.abs(n - nom) / nom > 0.1) out.push({ level: 'warn', where: W('Mains input'), msg: `${r.m} = ${n} V is more than 10 % from the ${nom} V nominal input` });
     }
     if ((t.manual || []).length >= 2) {
       const first = t.manual[0], last = t.manual[t.manual.length - 1];
       (first.refs || []).forEach((x, i) => {
         const a = parseReading(x).num, b = parseReading((last.refs || [])[i]).num;
-        if (a != null && b != null && b >= a) out.push({ level: 'warn', where: 'Manual mode', msg: `Ref. cell ${i + 1} did not fall as output increased (${x} → ${last.refs[i]} mV)` });
+        if (a != null && b != null && b >= a) out.push({ level: 'warn', where: W('Manual mode'), msg: `Ref. cell ${i + 1} did not fall as output increased (${x} → ${last.refs[i]} mV)` });
       });
     }
     const loads = (t.loadShare || []).map((r) => parseReading(r.a).num).filter((n) => n != null && n > 0);
     if (loads.length > 1) {
       const mx = Math.max(...loads), mn = Math.min(...loads);
-      if ((mx - mn) / mx > 0.3) out.push({ level: 'info', where: 'Load share', msg: 'Load share differs by more than 30 % between anodes ' + NDASH + ' mention it in the findings' });
+      if ((mx - mn) / mx > 0.3) out.push({ level: 'info', where: W('Load share'), msg: 'Load share differs by more than 30 % between anodes ' + NDASH + ' mention it in the findings' });
     }
-    const cp = t.cellPlot;
+    (t.checklist || []).forEach((c, i) => {
+      const d = CHECKLIST[i];
+      if (d && d.bad && d.bad.test(c.a || '')) out.push({ level: 'info', where: W('Checklist'), msg: `"${d.q}" answered "${c.a}" ${NDASH} make sure the findings explain this` });
+    });
+
+    });
+    // MGPS tests: displayed v measured current (± 0.5 A)
+    ((job.tests || {}).mgps || []).forEach((m, mi) => {
+      if (!m) return;
+      const name = (job.mgpsUnits || []).length > 1 ? ` (${((job.mgpsUnits || [])[mi] || {}).title || 'MGPS UNIT ' + (mi + 1)})` : '';
+      for (const r of m.anodes || []) {
+        const dd = parseReading(r.disp).num, mm = parseReading(r.meas).num;
+        if (dd != null && mm != null && Math.abs(dd - mm) > 0.5) out.push({ level: 'warn', where: 'MGPS current' + name, msg: `${r.n}: displayed ${dd} A but measured ${mm} A (more than 0.5 A apart)` });
+      }
+    });
+    const cp = (job.tests || {}).cellPlot;
     if (cp && cp.rows) for (const r of cp.rows) for (const k of ['pOff', 'pOn', 'sOff', 'sOn']) {
       const c = classifyPotential(r[k], cp.electrode);
       if (c === 'under' || c === 'over') out.push({ level: 'info', where: 'Cell plot', msg: `${r.pos} ${k.startsWith('p') ? 'Port' : 'Starboard'} ${k.endsWith('On') ? 'ON' : 'OFF'}: ${r[k]} mV indicates ${c}-protection` });
     }
-    (t.checklist || []).forEach((c, i) => {
-      const d = CHECKLIST[i];
-      if (d && d.bad && d.bad.test(c.a || '')) out.push({ level: 'info', where: 'Checklist', msg: `"${d.q}" answered "${c.a}" ${NDASH} make sure the findings explain this` });
-    });
-
     // Photos
     const photos = job.photos || [];
     if (!photos.length) out.push({ level: 'warn', where: 'Photos', msg: 'No photos taken yet' });

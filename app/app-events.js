@@ -44,6 +44,13 @@
       const bad = A.problem(el.dataset.check, el.value);
       const td = el.closest('td'); if (td) { td.classList.toggle('bad', !!bad); td.title = bad || ''; }
     }
+    const mg = /^tests\.mgps\.(\d+)\.anodes\.(\d+)\.(disp|meas)$/.exec(p);
+    if (mg) {
+      const r = S.job.tests.mgps[+mg[1]].anodes[+mg[2]];
+      const d = RC.parseReading(r.disp).num, x = RC.parseReading(r.meas).num;
+      const cell = main.querySelector(`[data-b="tests.mgps.${mg[1]}.anodes.${mg[2]}.meas"]`);
+      if (cell) cell.closest('td').classList.toggle('bad', d != null && x != null && Math.abs(d - x) > 0.5);
+    }
     if (p === 'dateStart' || p === 'dateEnd') { const d = $('#dateText'); if (d) d.textContent = RC.formatDateRange(S.job.dateStart, S.job.dateEnd) || '–'; }
     if (p === 'vessel.name' || p === 'vessel.imo') { const m = $('#vesselMatch'); if (m) m.innerHTML = A.vesselMatchHtml(); $('#title').textContent = (S.job.vessel.name || 'New job') + ' · ' + D.JOB_TYPES[S.job.type].label; }
     save();
@@ -59,7 +66,7 @@
     if (el.dataset.prop != null) { S.signoffProposals[+el.dataset.prop].on = el.checked; return; }
     const act = el.dataset.actChange;
     if (!act) return;
-    const t = S.job.tests;
+    const t = ST.curTests();
     if (act === 'moveunit') { S.job.photos[+el.dataset.i].unit = +el.value; ST.normaliseOrder(S.job); }
     if (act === 'movesec') { S.job.photos[+el.dataset.i].section = el.value; ST.normaliseOrder(S.job); }
     if (act === 'refcount') {
@@ -67,7 +74,7 @@
       const fit = (a) => { a = a || []; while (a.length < n) a.push(''); return a.slice(0, n); };
       t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); });
     }
-    if (act === 'electrode') t.cellPlot.electrode = el.value;
+    if (act === 'electrode') S.job.tests.cellPlot.electrode = el.value;
     if (act === 'weeks') { const s = A.settings(); s.recWeeks = +el.value; A.saveSettings(s); }
     save(); render();
   });
@@ -174,6 +181,12 @@
       if (b.dataset.p === 'iccpUnits' || b.dataset.p === 'mgpsUnits') {
         S.job.photos.forEach((p) => { if (ST.unitKind(p.section) !== b.dataset.p) return; const u = p.unit || 0; if (u === i) p.unit = 0; else if (u > i) p.unit = u - 1; });
         ST.normaliseOrder(S.job);
+        const T = S.job.tests;
+        if (b.dataset.p === 'iccpUnits') {
+          T.more = T.more || [];
+          if (i === 0) { const nxt = T.more.shift(); if (nxt) { const cp = T.cellPlot, mg = T.mgps, mo = T.more; Object.keys(T).forEach((k) => delete T[k]); Object.assign(T, nxt, { cellPlot: cp, mgps: mg, more: mo }); } }
+          else T.more.splice(i - 1, 1);
+        } else if (T.mgps) T.mgps.splice(i, 1);
       }
       save(); render();
     },
@@ -184,6 +197,7 @@
       a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Panel type', ''], ['Serial no.', '']] });
       save(); render();
     },
+    testtab(b) { S.testTab = b.dataset.tab; render(); },
     cam(b) { pick(b.dataset.sec, true, b.dataset.unit); },
     gal(b) { pick(b.dataset.sec, false, b.dataset.unit); },
     delvphoto() { S.job.vesselPhotoId = null; save(); render(); },
@@ -216,7 +230,7 @@
       setP(S.job, p, v); const inpEl = b.parentElement.querySelector('input'); inpEl.value = v; inpEl.dispatchEvent(new Event('input', { bubbles: true }));
     },
     filltests() {
-      const g = S.job.tests.undocking[0];
+      const g = ST.curTests().undocking[0];
       if (g.rows.length && !confirm('Replace the rows in the first group?')) return;
       const rows = [];
       for (const r of heRows()) for (const n of ST.countFromLabel(r[0])) {
@@ -227,7 +241,7 @@
       g.rows = rows; save(); render();
     },
     fillchecklist() {
-      const t = S.job.tests, u = (S.job.iccpUnits || [])[0];
+      const t = ST.curTests(), u = (S.job.iccpUnits || [])[+String(S.testTab || 'iccp:0').split(':')[1] || 0];
       if (!u) return;
       const f = (re) => ((u.fields.find((x) => re.test(x[0])) || [])[1] || '');
       const set = (q, v) => { const i = RC.CHECKLIST.findIndex((c) => c.q === q); if (i >= 0 && v) t.checklist[i].a = v; };
@@ -238,7 +252,7 @@
       save(); render();
     },
     fillanodes() {
-      const t = S.job.tests, an = anodeNums(), rf = refNums();
+      const t = ST.curTests(), an = anodeNums(), rf = refNums();
       if (an.length) { t.backEmf = an.map((n) => ({ n: String(n), emf: '', res: 'O.L.' })); t.loadShare = an.map((n) => ({ n: 'Anode ' + n, a: '' })); }
       if (rf.length) { t.refCells = rf.map((n) => ({ n: String(n), pot: '', res: 'O.L.' })); t.refCount = Math.min(4, rf.length); const fit = (a) => { a = a || []; while (a.length < t.refCount) a.push(''); return a.slice(0, t.refCount); }; t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); }); }
       save(); render();

@@ -102,7 +102,7 @@
   }
   async function openJob(id) {
     S.job = await Store.get('jobs', id);
-    S.view = 'job'; S.step = 'job'; S.lastDocx = null; S.signoffProposals = null;
+    S.view = 'job'; S.step = 'job'; S.lastDocx = null; S.signoffProposals = null; S.testTab = null;
     await loadThumbs();
     render(); window.scrollTo(0, 0);
   }

@@ -1,6 +1,6 @@
 /* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
 (function (g) {
-  g.APP_VERSION = '1.5.0';
+  g.APP_VERSION = '1.6.0';
   const N = '–';
 
   const JOB_TYPES = {
@@ -63,14 +63,14 @@
           iccp && '- Test and inspect the control unit, including undocking resistance checks of all hull equipment.',
           mgps && '- Inspect the MGPS anodes and control unit.',
           '- Report all findings.'].filter(Boolean).join('\n'),
-        findings: 'On arrival, I was introduced to the Chief Engineer, who reported no issues or alarms with either system.\nAfter reviewing all logs and manuals, I was shown around the vessel to the relevant locations. My initial summary of each system is below.',
+        findings: '',
         findingsIccp: '', findingsMgps: '', findingsOther: '',
         iccpDesc: '',
         dockBottom: 'A dock bottom inspection was carried out to assess the physical condition of the hull equipment.',
         dockBottomNote: '',
         replacement: '', replacementNote: '',
         cofferdams: '', cofferdamsNote: '',
-        undocking: 'All anode and reference electrode cables showed a good resistance value, indicating that none of the equipment is grounded.',
+        undocking: '',
         mgpsDesc: mgps ? '- The expected life span of these anodes is 2 years, depending on use. Please observe the “in use / out of use” settings stated in the manual for maximum life span.' : '',
         mgpsInspection: '', mgpsInspectionNote: '',
         conclusion: '',
@@ -86,17 +86,17 @@
         iccp && '- Carry out a cell plot with the system OFF and ON.',
         mgps && '- Inspect the MGPS control unit and anode outputs.',
         '- Report all findings.'].filter(Boolean).join('\n'),
-      findings: 'On arrival, I met the Chief Engineer and ETO, who reported no issues or alarms with the systems.\nAdditional wet checks and inspections were then carried out, as detailed in the following sections.',
+      findings: '',
       findingsIccp: '', findingsMgps: '', findingsOther: '',
       iccpDesc: '', mgpsDesc: '',
       testing: '',
       autoMode: '',
-      manualMode: 'The reference cell values are correctly influenced by the output current.',
-      loadShare: 'The load is shared evenly between the anodes.',
-      alarm: 'With the system set manually above the alarm setting, the over-protection alarm triggered correctly after 15 minutes.',
-      cofferdams: 'All accessible cofferdams are free from water ingress, with secure and undamaged cables.',
+      manualMode: '',
+      loadShare: '',
+      alarm: '',
+      cofferdams: '',
       mgpsInspection: '',
-      cellPlot: 'These results demonstrate that the output current is adequately influencing the hull potential.',
+      cellPlot: '',
       conclusion: '',
       recommendations: STANDARD_RECS(4).slice(mgps ? 1 : 2).map((r) => '- ' + r).join('\n'),
     };
@@ -145,6 +145,19 @@
   };
   TEXT_SECTIONS.INS = TEXT_SECTIONS.RCV;
 
+  // One-tap standard sentences for each text box (never pre-filled, so nothing claims a result you did not record).
+  const STANDARD_TEXT = {
+    findings: ['On arrival, I was introduced to the Chief Engineer, who reported no issues or alarms with either system.', 'After reviewing all logs and manuals, I was shown around the vessel to the relevant locations. My initial summary of each system is below.', 'On arrival, I met the Chief Engineer and ETO, who reported no issues or alarms with the systems.', 'Additional wet checks and inspections were then carried out, as detailed in the following sections.'],
+    undocking: ['All anode and reference electrode cables showed a good resistance value, indicating that none of the equipment is grounded.'],
+    manualMode: ['The reference cell values are correctly influenced by the output current.'],
+    loadShare: ['The load is shared evenly between the anodes.'],
+    alarm: ['With the system set manually above the alarm setting, the over-protection alarm triggered correctly after 15 minutes.'],
+    cofferdams: ['All accessible cofferdams are free from water ingress, with secure and undamaged cables.'],
+    cellPlot: ['These results demonstrate that the output current is adequately influencing the hull potential.'],
+    autoMode: ['The system was operating correctly in automatic mode, with the reference cell values within the set limits.'],
+    mgpsTesting: ['The MGPS was found to be fully operational, with all anode outputs correct.'],
+  };
+
   // Text sections that belong to one system: with several units each unit gets its own box (unit 1 = key, unit n = key@n-1).
   const UNIT_TEXT = {
     iccpUnits: ['findingsIccp', 'iccpDesc', 'dockBottom', 'dockBottomNote', 'replacement', 'replacementNote', 'cofferdams', 'cofferdamsNote', 'undocking', 'testing', 'autoMode', 'manualMode', 'loadShare', 'alarm'],
@@ -158,9 +171,9 @@
       checklist: RC.CHECKLIST.map((c) => ({ q: c.q, a: c.def })),
       refCount: 2,
       mains: ['A ' + N + ' B', 'A ' + N + ' C', 'B ' + N + ' C', 'A ' + N + ' G', 'B ' + N + ' G', 'C ' + N + ' G'].map((m) => ({ m, v: '' })),
-      backEmf: [{ n: '1', emf: '', res: 'O.L.' }, { n: '2', emf: '', res: 'O.L.' }],
-      refCells: [{ n: '1', pot: '', res: 'O.L.' }, { n: '2', pot: '', res: 'O.L.' }],
-      earth: ['Negative terminal to ground', 'Enclosure earth to ground', 'Reference cell screen to earth'].map((m) => ({ m, v: '< 0.2' })),
+      backEmf: [{ n: '1', emf: '', res: '' }, { n: '2', emf: '', res: '' }],
+      refCells: [{ n: '1', pot: '', res: '' }, { n: '2', pot: '', res: '' }],
+      earth: ['Negative terminal to ground', 'Enclosure earth to ground', 'Reference cell screen to earth'].map((m) => ({ m, v: '' })),
       auto: { output: '', current: '', voltage: '', refs: ['', ''] },
       manual: [0, 5, 10, 15, 20].map((pct) => ({ pct, v: '', a: '', refs: ['', ''] })),
       loadShare: [{ n: 'Anode 1', a: '' }, { n: 'Anode 2', a: '' }],
@@ -183,7 +196,7 @@
       iccpUnits: [{ title: 'ICCP UNIT 1', fields: [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] }],
       hullEquipment: [['Anode 1 ' + N + ' 2', '', ''], ['Reference electrode 1 ' + N + ' 2', 'Push-in', 'Zinc']],
       ancillary: [],
-      mgpsUnits: [{ title: 'MGPS UNIT 1', fields: [['Panel location', ''], ['Input', ''], ['Panel type', ''], ['Serial no.', '']] }],
+      mgpsUnits: [{ title: 'MGPS UNIT 1', fields: [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']] }],
       mgpsAnodes: [['MG 1 ' + N + ' 2', 'Copper'], ['TC 1 ' + N + ' 2', 'Aluminium']],
       spares: [],
       text: defaultText(type, inc),
@@ -202,5 +215,5 @@
     ['days', 'No. of days'], ['attendanceDates', 'Attendance dates'], ['customerName', 'Customer name'], ['customerRank', 'Rank'],
   ];
 
-  g.AppData = { UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
+  g.AppData = { STANDARD_TEXT, UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
 })(typeof window !== 'undefined' ? window : globalThis);

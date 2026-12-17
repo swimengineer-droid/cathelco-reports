@@ -127,21 +127,21 @@
         <datalist id="dl-grp"><option>AFT<option>FORWARD<option>PORT<option>STARBOARD</datalist>
         <table class="ed"><tr><th>Anode / electrode no.</th><th>Type</th><th>Resistance</th><th></th></tr>
         ${(g.rows || []).map((r, ri) => { const base = `${B}.undocking.${gi}.rows.${ri}`; const earth = RC.isEarthRow(r.no) || /n\/a/i.test(r.type || ''); return `<tr><td>${inp(base + '.no')}</td><td>${inp(base + '.type', { list: 'dl-eqtype' })}</td>${uin(base + '.value', '', { check: earth ? 'earth' : 'ins', list: 'dl-ol', ph: earth ? '< 0.2' : 'O.L. / 19 MΩ' })}${delBtn(`${B}.undocking.${gi}.rows`, ri)}</tr>`; }).join('')}</table>
-        <button class="btn ghost sm" data-act="addobj" data-p="${B}.undocking.${gi}.rows" data-tpl='{"no":"","type":"","value":"O.L."}'>+ Add row</button></div>`).join('') +
+        <button class="btn ghost sm" data-act="addobj" data-p="${B}.undocking.${gi}.rows" data-tpl='{"no":"","type":"","value":""}'>+ Add row</button></div>`).join('') +
         `<button class="btn ghost" data-act="addobj" data-p="${B}.undocking" data-tpl='{"group":"FORWARD","rows":[]}'>+ Add group (e.g. FORWARD)</button>
         <p class="muted">Type values like <b>O.L.</b>, <b>&lt; 0.2</b> (Ω added), <b>19 MΩ</b>, <b>350 kΩ</b>. Flags turn red when a value is out of range.</p>`;
     }
     const nRef = Math.max(1, +t.refCount || 2);
     const refTds = (base) => Array.from({ length: nRef }, (_, i) => uin(`${base}.refs.${i}`, 'mV', { neg: true })).join('');
     return `<div class="card"><h2>System checklist</h2><button class="btn blue sm" data-act="fillchecklist">Fill serial / size from ICCP unit</button>
-      <table class="ed">${(t.checklist || []).map((c, i) => `<tr><td style="width:58%;font-size:13px">${esc((RC.CHECKLIST[i] || {}).q || c.q)}</td><td>${inp(`${B}.checklist.${i}.a`, { list: 'dl-yesno' })}</td></tr>`).join('')}</table></div>
+      <table class="ed">${(t.checklist || []).map((c, i) => `<tr><td style="width:58%;font-size:13px">${esc((RC.CHECKLIST[i] || {}).q || c.q)}</td><td>${inp(`${B}.checklist.${i}.a`, { list: 'dl-yesno' })}${/\?$/.test((RC.CHECKLIST[i] || {}).q || '') ? `<div style="display:flex;gap:4px;margin-top:3px"><button class="btn ghost sm" data-act="setval" data-p="${B}.checklist.${i}.a" data-v="Yes">Yes</button><button class="btn ghost sm" data-act="setval" data-p="${B}.checklist.${i}.a" data-v="No">No</button></div>` : ''}</td></tr>`).join('')}</table></div>
       <div class="card"><h2>Unit switched off, cables disconnected</h2>
       <h3>Mains input voltage</h3><table class="ed"><tr><th>Measurement</th><th>Voltage</th><th></th></tr>${(t.mains || []).map((r, i) => `<tr><td>${inp(`${B}.mains.${i}.m`)}</td>${uin(`${B}.mains.${i}.v`, 'V')}${delBtn(`${B}.mains`, i)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addobj" data-p="${B}.mains" data-tpl='{"m":"","v":""}'>+ Row</button>
       <h3>Anode back EMF</h3><table class="ed"><tr><th>Anode</th><th>Back EMF</th><th>Resistance</th><th></th></tr>${(t.backEmf || []).map((r, i) => `<tr><td style="width:60px">${inp(`${B}.backEmf.${i}.n`)}</td>${uin(`${B}.backEmf.${i}.emf`, 'mV')}${uin(`${B}.backEmf.${i}.res`, '', { check: 'ins', list: 'dl-ol' })}${delBtn(`${B}.backEmf`, i)}</tr>`).join('')}</table>
-      <button class="btn ghost sm" data-act="addobj" data-p="${B}.backEmf" data-tpl='{"n":"","emf":"","res":"O.L."}'>+ Anode</button>
+      <button class="btn ghost sm" data-act="addobj" data-p="${B}.backEmf" data-tpl='{"n":"","emf":"","res":""}'>+ Anode</button>
       <h3>Measured reference cell potentials</h3><table class="ed"><tr><th>Cell</th><th>Potential</th><th>Resistance</th><th></th></tr>${(t.refCells || []).map((r, i) => `<tr><td style="width:60px">${inp(`${B}.refCells.${i}.n`)}</td>${uin(`${B}.refCells.${i}.pot`, 'mV', { neg: true })}${uin(`${B}.refCells.${i}.res`, '', { check: 'ins', list: 'dl-ol' })}${delBtn(`${B}.refCells`, i)}</tr>`).join('')}</table>
-      <button class="btn ghost sm" data-act="addobj" data-p="${B}.refCells" data-tpl='{"n":"","pot":"","res":"O.L."}'>+ Cell</button>
+      <button class="btn ghost sm" data-act="addobj" data-p="${B}.refCells" data-tpl='{"n":"","pot":"","res":""}'>+ Cell</button>
       <h3>Earth continuity (must be &lt; 0.2 Ω)</h3><table class="ed"><tr><th>Earth check</th><th>Result</th><th></th></tr>${(t.earth || []).map((r, i) => `<tr><td>${inp(`${B}.earth.${i}.m`)}</td>${uin(`${B}.earth.${i}.v`, 'Ω', { check: 'earth', list: 'dl-ol' })}${delBtn(`${B}.earth`, i)}</tr>`).join('')}</table></div>
       <div class="card"><h2>Testing continued</h2>
       <label class="f"><span>Number of reference cells shown on the display</span><select data-act-change="refcount">${[1, 2, 3, 4].map((n) => `<option ${n === nRef ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -202,13 +202,18 @@
       D.TEXT_SECTIONS[j.type].filter(([k]) => !hide(k)).map(([k, label, hint]) => {
         const kind = Object.keys(D.UNIT_TEXT).find((kk) => D.UNIT_TEXT[kk].includes(k));
         const units = kind ? (j[kind] || []) : [];
+        const chips = (key) => (D.STANDARD_TEXT[k] || []).length ? `<div class="chips">${D.STANDARD_TEXT[k].map((x, xi) => `<button class="chip" data-act="stdtext" data-key="${key}" data-k="${k}" data-i="${xi}">+ ${esc(x.length > 48 ? x.slice(0, 46) + '…' : x)}</button>`).join('')}</div>` : '';
         const polishBtns = (key, lab) => `<button class="btn ghost sm" data-act="polish" data-k="${key}" data-l="${esc(lab)}" ${s.apiKey ? '' : 'disabled'}>✨ Polish</button>${S.polishPrev[key] != null ? `<button class="btn ghost sm" data-act="unpolish" data-k="${key}">↶ Undo polish</button>` : ''}`;
         if (units.length > 1) {
-          return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}` +
-            units.map((u, ui) => { const key = ui ? `${k}@${ui}` : k; return `<div style="border-left:3px solid var(--blue);padding-left:10px;margin:10px 0"><b style="color:var(--navy);font-size:13px">${esc(u.title || 'UNIT ' + (ui + 1))}</b>${inp('text.' + key, { area: true })}<div class="btns" style="margin-top:4px">${polishBtns(key, label + ' – ' + (u.title || 'unit ' + (ui + 1)))}</div></div>`; }).join('') + '</div>';
+          const split = RC.isSplit(j, k);
+          const sys = kind === 'iccpUnits' ? 'ICCP' : 'MGPS';
+          const toggle = `<label class="f" style="display:flex;gap:8px;align-items:center;margin:4px 0 6px"><input type="checkbox" data-act-change="splittext" data-k="${k}" ${split ? 'checked' : ''} style="width:auto"><span style="margin:0;font-weight:normal;color:var(--text)">Separate box for each ${sys} unit</span></label>`;
+          if (!split) return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}<p class="muted" style="margin:0 0 4px">One box for all ${units.length} ${sys} units${/^findings/.test(k) ? ` (printed under one "${sys}" heading)` : ''}.</p>${inp('text.' + k, { area: true })}${chips(k)}<div class="btns">${polishBtns(k, label)}</div></div>`;
+          return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}` +
+            units.map((u, ui) => { const key = ui ? `${k}@${ui}` : k; return `<div style="border-left:3px solid var(--blue);padding-left:10px;margin:10px 0"><b style="color:var(--navy);font-size:13px">${esc(u.title || 'UNIT ' + (ui + 1))}</b>${inp('text.' + key, { area: true })}${chips(key)}<div class="btns" style="margin-top:4px">${polishBtns(key, label + ' – ' + (u.title || 'unit ' + (ui + 1)))}</div></div>`; }).join('') + '</div>';
         }
         return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}
-        ${inp('text.' + k, { area: true })}
+        ${inp('text.' + k, { area: true })}${chips(k)}
         <div class="btns">${polishBtns(k, label)}
         ${k === 'recommendations' ? `<select data-act-change="weeks" style="width:auto;padding:5px">${[2, 3, 4].map((w) => `<option ${+(s.recWeeks || 4) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><span class="muted">weeks</span>${D.STANDARD_RECS(+(s.recWeeks || 4)).map((r, i) => `<button class="chip" data-act="stdrec" data-i="${i}">+ ${esc(['ICCP off after undocking', 'MGPS in use / out of use', 'Refer to manuals'][i])}</button>`).join('')}` : ''}</div></div>`;
       }).join('');

@@ -75,6 +75,20 @@
       t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); });
     }
     if (act === 'electrode') S.job.tests.cellPlot.electrode = el.value;
+    if (act === 'splittext') {
+      const k = el.dataset.k, kind = Object.keys(D.UNIT_TEXT).find((kk) => D.UNIT_TEXT[kk].includes(k));
+      const n = (S.job[kind] || []).length, TXT = S.job.text;
+      S.job.textSplit = S.job.textSplit || {};
+      S.job.textSplit[k] = el.checked;
+      if (!el.checked) {
+        // Merge the per-unit boxes into one, each under its unit name, so nothing is lost.
+        for (const kk of [k, k + 'Note']) {
+          const parts = Array.from({ length: n }, (_, ui) => [S.job[kind][ui].title || 'UNIT ' + (ui + 1), String(TXT[ui ? `${kk}@${ui}` : kk] || '').trim()]);
+          if (parts.filter((p) => p[1]).length > 1) TXT[kk] = parts.filter((p) => p[1]).map(([t, v]) => `## ${t}\n${v}`).join('\n');
+          for (let ui = 1; ui < n; ui++) delete TXT[`${kk}@${ui}`];
+        }
+      }
+    }
     if (act === 'weeks') { const s = A.settings(); s.recWeeks = +el.value; A.saveSettings(s); }
     save(); render();
   });
@@ -200,7 +214,7 @@
     addunit(b) {
       const a = getP(S.job, b.dataset.p);
       const iccp = b.dataset.label === 'ICCP';
-      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Panel type', ''], ['Serial no.', '']] });
+      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']] });
       save(); render();
     },
     testtab(b) { S.testTab = b.dataset.tab; render(); },
@@ -241,9 +255,9 @@
       const rows = [];
       for (const r of heRows()) for (const n of ST.countFromLabel(r[0])) {
         const ref = isRef(r[0]);
-        rows.push({ no: (ref ? 'Reference electrode ' : 'Anode ') + n, type: ref ? (r[2] || r[1] || '') : (r[1] || '').replace(/^(large|small|c-max)\s+/i, '').replace(/^./, (c) => c.toUpperCase()), value: 'O.L.' });
+        rows.push({ no: (ref ? 'Reference electrode ' : 'Anode ') + n, type: ref ? (r[2] || r[1] || '') : (r[1] || '').replace(/^(large|small|c-max)\s+/i, '').replace(/^./, (c) => c.toUpperCase()), value: '' });
       }
-      rows.push({ no: 'Enclosure earths', type: 'N/A', value: '< 0.2' });
+      rows.push({ no: 'Enclosure earths', type: 'N/A', value: '' });
       g.rows = rows; save(); render();
     },
     fillchecklist() {
@@ -259,8 +273,8 @@
     },
     fillanodes() {
       const t = ST.curTests(), an = anodeNums(), rf = refNums();
-      if (an.length) { t.backEmf = an.map((n) => ({ n: String(n), emf: '', res: 'O.L.' })); t.loadShare = an.map((n) => ({ n: 'Anode ' + n, a: '' })); }
-      if (rf.length) { t.refCells = rf.map((n) => ({ n: String(n), pot: '', res: 'O.L.' })); t.refCount = Math.min(4, rf.length); const fit = (a) => { a = a || []; while (a.length < t.refCount) a.push(''); return a.slice(0, t.refCount); }; t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); }); }
+      if (an.length) { t.backEmf = an.map((n) => ({ n: String(n), emf: '', res: '' })); t.loadShare = an.map((n) => ({ n: 'Anode ' + n, a: '' })); }
+      if (rf.length) { t.refCells = rf.map((n) => ({ n: String(n), pot: '', res: '' })); t.refCount = Math.min(4, rf.length); const fit = (a) => { a = a || []; while (a.length < t.refCount) a.push(''); return a.slice(0, t.refCount); }; t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); }); }
       save(); render();
     },
     async readsignoff() {
@@ -296,6 +310,13 @@
       render();
     },
     unpolish(b) { const k = b.dataset.k; S.job.text[k] = S.polishPrev[k]; delete S.polishPrev[k]; save(); render(); },
+    stdtext(b) {
+      const key = b.dataset.key, x = D.STANDARD_TEXT[b.dataset.k][+b.dataset.i];
+      const cur = String(S.job.text[key] || '').trim();
+      if (cur.includes(x)) return toast('Already in the text.');
+      S.job.text[key] = (cur ? cur + '\n' : '') + x; save(); render();
+    },
+    setval(b) { setP(S.job, b.dataset.p, b.dataset.v); confirmPath(b.dataset.p); save(); render(); },
     stdrec(b) {
       const r = D.STANDARD_RECS(+(A.settings().recWeeks || 4))[+b.dataset.i];
       const cur = S.job.text.recommendations || '';

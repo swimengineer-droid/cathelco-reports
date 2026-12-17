@@ -4,11 +4,12 @@
   const A = window.__app;
   const { S, esc, getP, setP } = A;
   const D = AppData;
+  const RC = ReportCore;
   const N = '\u2013';
   const R = { photos: [], result: null, props: null, targets: null, unit: null };
 
   const ICCP_KEYS = ['Manufacturer', 'Panel location', 'Serial no.', 'Dated', 'Input', 'Output'];
-  const MGPS_KEYS = ['Panel location', 'Input', 'Panel type', 'Serial no.'];
+  const MGPS_KEYS = ['Panel location', 'Input', 'Output', 'Panel type', 'Serial no.', 'Dated'];
 
   const input = document.createElement('input');
   input.type = 'file'; input.accept = 'image/*'; input.multiple = true; input.hidden = true;
@@ -63,7 +64,7 @@
  "iccpUnits": [{"Manufacturer": "", "Panel location": "", "Serial no.": "", "Dated": "", "Input": "", "Output": ""}],
  "hullEquipment": [["Anode 1 ${N} 2", "Large disc", "150 A"], ["Reference electrode 1 ${N} 2", "Push-in", "Zinc"]],
  "ancillary": [["1", "Shaft earthing assembly"]],
- "mgpsUnits": [{"Panel location": "", "Input": "", "Panel type": "", "Serial no.": ""}],
+ "mgpsUnits": [{"Panel location": "", "Input": "", "Output": "", "Panel type": "", "Serial no.": "", "Dated": ""}],
  "mgpsAnodes": [["MG 1 ${N} 2", "Copper"], ["TC 1 ${N} 2", "Aluminium"]],
  "notes": "anything useful that does not fit above, one short sentence",
  "uncertain": ["fields you were unsure of"]
@@ -73,24 +74,37 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
   // Map Claude's keys (e.g. "CA No.", "Serial number", "Supply") onto the app's field names.
   function normUnit(u, keys) {
     const out = {}, extras = [];
-    for (const [k0, v0] of Object.entries(u || {})) {
+    const keyFor = (k0) => {
       const k = String(k0).toLowerCase().replace(/[^a-z ]/g, ' ').trim();
-      let v = String(v0 == null ? '' : v0).trim();
-      let key = null;
-      if (/serial|^ca\b|^ca no|contract|^c a\b/.test(k)) { key = 'Serial no.'; v = v.replace(/^(ca|c\.a\.)\s*(no\.?|number)?\s*[:#]?\s*/i, ''); }
-      else if (/manufact|^make/.test(k)) key = 'Manufacturer';
-      else if (/location|position|fitted/.test(k)) key = 'Panel location';
-      else if (/date|year|built|manufactured/.test(k)) key = 'Dated';
-      else if (/input|supply/.test(k)) key = 'Input';
-      else if (/output|rating/.test(k)) key = 'Output';
-      else if (/type|model|designation|unit ref|panel ref|^ref|product|^panel$/.test(k)) key = 'Panel type';
-      if (key && keys.includes(key) && v && !out[key]) out[key] = v;
-      else if (v && k0 !== 'plateText') extras.push([String(k0).trim(), v]);
+      if (/serial|^ca\b|^ca no|contract|^c a\b/.test(k)) return 'Serial no.';
+      if (/manufact|^make/.test(k)) return 'Manufacturer';
+      if (/location|position|fitted/.test(k)) return 'Panel location';
+      if (/date|year|built/.test(k)) return 'Dated';
+      if (/input|supply|mains/.test(k)) return 'Input';
+      if (/output|rating/.test(k)) return 'Output';
+      if (/type|model|designation|unit ref|panel ref|^ref|product|^panel$/.test(k)) return 'Panel type';
+      return null;
+    };
+    const norm = (x) => String(x).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const put = (key, v) => {
+      if (key === 'Serial no.') v = v.replace(/^(ca|c\.a\.)\s*(no\.?|number)?\s*[:#]?\s*/i, '');
+      if (!out[key]) out[key] = RC.tidyField(key, v);
+    };
+    for (const [k0, v0] of Object.entries(u || {})) {
+      if (k0 === 'plateText' || k0 === '_extras') continue;
+      const v = String(v0 == null ? '' : v0).trim(); if (!v) continue;
+      const key = keyFor(k0);
+      if (key && keys.includes(key)) put(key, v);
+      else extras.push([String(k0).trim(), v]);
     }
     for (const pr of [].concat(u && u.plateText || [])) {
       const [lab, val] = [].concat(pr).map((x) => String(x == null ? '' : x).trim());
-      if (!val || Object.values(out).some((o) => o.toUpperCase().includes(val.toUpperCase()) || val.toUpperCase().includes(o.toUpperCase())) || extras.some((e) => e[1] === val)) continue;
-      extras.push([lab || 'Plate', val]);
+      if (!val) continue;
+      const key = keyFor(lab);
+      if (key && keys.includes(key)) { put(key, val); continue; } // a plate line for a field we have: fill it, never a duplicate line
+      const nv = norm(val);
+      if (Object.values(out).some((o) => typeof o === 'string' && (norm(o).includes(nv) || nv.includes(norm(o)))) || extras.some((e) => norm(e[1]) === nv)) continue;
+      extras.push([lab || 'Plate', RC.tidyUnits(val)]);
     }
     if (extras.length) out._extras = extras;
     return out;

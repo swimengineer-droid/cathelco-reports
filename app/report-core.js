@@ -58,25 +58,76 @@
   }
   function resistanceText(v) { return withUnit(v, 'Ω'); }
 
+  // ---------- Tidy values in equipment tables ----------
+  const MON = { JAN: 'January', FEB: 'February', MAR: 'March', APR: 'April', MAY: 'May', JUN: 'June', JUL: 'July', AUG: 'August', SEP: 'September', SEPT: 'September', OCT: 'October', NOV: 'November', DEC: 'December' };
+  /** "150Amp" -> "150 A", "12V" -> "12 V", "1PH" -> "1 ph", "50HZ" -> "50 Hz". */
+  function tidyUnits(v) {
+    let s = String(v == null ? '' : v);
+    if (!s.trim()) return s;
+    return s.replace(/(\d)\s*(amps?)\b/gi, '$1 A')
+      .replace(/(\d)\s*(ph|phase)\b/gi, '$1 ph')
+      .replace(/(\d)\s*hz\b/gi, '$1 Hz')
+      .replace(/(\d)\s*mv\b/gi, '$1 mV')
+      .replace(/(\d)\s*(k|M)?(Ω|ohms?)\b/g, (a, n, k) => `${n} ${k || ''}Ω`)
+      .replace(/(\d)(V|A)\b/g, '$1 $2');
+  }
+  /** Electrical ratings in house style: "AC 220V 1PH" -> "220 V, 1 ph"; "DC 12V 2A" -> "12 V, 2 A". */
+  function tidyRating(v) {
+    const raw = String(v == null ? '' : v).trim();
+    if (!raw) return raw;
+    const u = raw.toUpperCase();
+    const V = /(\d+(?:\.\d+)?)\s*V(?:OLTS?)?\b/.exec(u), HZ = /(\d+(?:\/\d+)?)\s*HZ/.exec(u), PH = /(\d)\s*(?:PH|PHASE)\b/.exec(u), A = /(\d+(?:\.\d+)?)\s*(?:A|AMPS?)\b/.exec(u);
+    const parts = [V && `${V[1]} V`, HZ && `${HZ[1]} Hz`, PH && `${PH[1]} ph`, A && `${A[1]} A`].filter(Boolean);
+    return parts.length >= 2 ? parts.join(', ') : tidyUnits(raw);
+  }
+  /** "FEB 2012" -> "February 2012". */
+  function tidyDate(v) {
+    const raw = String(v == null ? '' : v).trim();
+    const m = /^([A-Za-z]{3,9})\.?\s*[-/ ]?\s*(\d{4})$/.exec(raw);
+    if (!m) return raw;
+    const full = MON[m[1].toUpperCase().slice(0, 4)] || MON[m[1].toUpperCase().slice(0, 3)];
+    return full ? `${full} ${m[2]}` : raw;
+  }
+  /** Tidy one field of a unit table by its label (serials, type codes and locations are left alone). */
+  function tidyField(label, v) {
+    if (/serial|type|ref|location|manufacturer/i.test(label || '')) return v;
+    if (/input|output|supply|rating/i.test(label || '')) return tidyRating(v);
+    if (/date|built/i.test(label || '')) return tidyDate(v);
+    return tidyUnits(v);
+  }
+  /** Unit table lines ready to print: tidied, empty labels and exact repeats removed. */
+  function unitFields(fields) {
+    const seen = new Set();
+    return (fields || []).filter((f) => f[0]).map(([k, v]) => [k, tidyField(k, v)]).filter(([k, v]) => {
+      const key = String(k).toLowerCase().replace(/[^a-z]/g, '') + '|' + String(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (seen.has(key)) return false; seen.add(key); return true;
+    });
+  }
+  /** Per-unit text option. Findings default to one box for all units, other sections to one box per unit. */
+  function isSplit(job, key) {
+    const o = job.textSplit || {};
+    return key in o ? !!o[key] : !/^findings/.test(key);
+  }
+
   // ---------- RCV / Inspection checklist (17 questions) ----------
   const CHECKLIST = [
-    { q: 'System manufacturer', def: 'Cathelco' },
+    { q: 'System manufacturer', def: '' },
     { q: 'Serial number', def: '' },
     { q: 'System size', def: '' },
-    { q: 'System set point', def: '180 mV' },
-    { q: 'Type of reference cell', def: 'Zinc' },
-    { q: 'Area sailing in', def: 'Worldwide' },
-    { q: 'Is the vessel fitted with sacrificial anodes?', def: 'Yes ' + NDASH + ' thrusters / rudder' },
-    { q: 'Have any repairs or modifications been carried out?', def: 'No', bad: /^yes/i },
+    { q: 'System set point', def: '' },
+    { q: 'Type of reference cell', def: '' },
+    { q: 'Area sailing in', def: '' },
+    { q: 'Is the vessel fitted with sacrificial anodes?', def: '' },
+    { q: 'Have any repairs or modifications been carried out?', def: '', bad: /^yes/i },
     { q: 'When is the next scheduled dry docking?', def: '' },
-    { q: 'Is the panel secure?', def: 'Yes', bad: /^no/i },
-    { q: 'Is the panel damaged in any way?', def: 'No', bad: /^yes/i },
-    { q: 'Check fuses ' + NDASH + ' have any fuses blown?', def: 'No', bad: /^yes/i },
-    { q: 'Are there any loose connections in internal wiring?', def: 'No', bad: /^yes/i },
-    { q: 'Are the mains input connections secure?', def: 'Yes', bad: /^no/i },
-    { q: 'Are the anode connections secure?', def: 'Yes', bad: /^no/i },
-    { q: 'Are the reference cell connections secure?', def: 'Yes', bad: /^no/i },
-    { q: 'Is there evidence of water ingress in cofferdams?', def: 'No', bad: /^yes/i },
+    { q: 'Is the panel secure?', def: '', bad: /^no/i },
+    { q: 'Is the panel damaged in any way?', def: '', bad: /^yes/i },
+    { q: 'Check fuses ' + NDASH + ' have any fuses blown?', def: '', bad: /^yes/i },
+    { q: 'Are there any loose connections in internal wiring?', def: '', bad: /^yes/i },
+    { q: 'Are the mains input connections secure?', def: '', bad: /^no/i },
+    { q: 'Are the anode connections secure?', def: '', bad: /^no/i },
+    { q: 'Are the reference cell connections secure?', def: '', bad: /^no/i },
+    { q: 'Is there evidence of water ingress in cofferdams?', def: '', bad: /^yes/i },
   ];
 
   const CELL_LEVELS = {
@@ -145,6 +196,15 @@
     if (!job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'Attendance dates missing' });
     if (job.dateEnd && job.dateStart && job.dateEnd < job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'End date is before start date' });
     if (!(job.cover || {}).caRef) out.push({ level: 'warn', where: 'Job', msg: 'CA reference missing' });
+    for (const [k, lab] of [['caRef', 'CA reference'], ['yourRef', 'Your reference']]) if (/^\s*(tbc|tba|tbd|\?+|n\/?a)\s*$/i.test((job.cover || {})[k] || '')) out.push({ level: 'warn', where: 'Job', msg: `${lab} is still "${job.cover[k]}"` });
+    if (!String((job.cover || {}).customer || '').trim()) out.push({ level: 'warn', where: 'Job', msg: 'Customer missing (the cover has no Customer row)' });
+    const seen = {};
+    for (const [k, val] of Object.entries(job.text || {})) for (const line of String(val || '').split(/\r?\n/)) {
+      const n = line.replace(/^[-•*▪]\s*|^\d+[.)]\s*/, '').replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
+      if (n.length < 40) continue;
+      if (seen[n] && seen[n] !== 'reported') { out.push({ level: 'warn', where: 'Text', msg: `The same paragraph appears twice ("${line.trim().slice(0, 60)}…")` }); seen[n] = 'reported'; }
+      else if (!seen[n]) seen[n] = k;
+    }
 
     // Copied fields not yet confirmed
     const unconf = (job.unconfirmed || []);
@@ -202,6 +262,12 @@
       const mx = Math.max(...loads), mn = Math.min(...loads);
       if ((mx - mn) / mx > 0.3) out.push({ level: 'info', where: W('Load share'), msg: 'Load share differs by more than 30 % between anodes ' + NDASH + ' mention it in the findings' });
     }
+    if (job.type !== 'DD' && (job.include || {}).iccp) {
+      const vals = [...(t.mains || []).map((r) => r.v), ...(t.backEmf || []).map((r) => r.emf), ...(t.refCells || []).map((r) => r.pot), ...Object.values(t.auto || {}).flat(), ...(t.manual || []).flatMap((r) => [r.v, r.a]), ...(t.loadShare || []).map((r) => r.a)];
+      if (!vals.some((v) => String(v || '').trim())) out.push({ level: 'info', where: W('Testing'), msg: 'No test readings entered – the report shows comments only for this unit' });
+      const un = (t.checklist || []).filter((c) => !String(c.a || '').trim()).length;
+      if (un && un < (t.checklist || []).length) out.push({ level: 'warn', where: W('Checklist'), msg: `${un} checklist question(s) not answered` });
+    }
     (t.checklist || []).forEach((c, i) => {
       const d = CHECKLIST[i];
       if (d && d.bad && d.bad.test(c.a || '')) out.push({ level: 'info', where: W('Checklist'), msg: `"${d.q}" answered "${c.a}" ${NDASH} make sure the findings explain this` });
@@ -218,9 +284,13 @@
       }
     });
     const cp = (job.tests || {}).cellPlot;
-    if (cp && cp.rows) for (const r of cp.rows) for (const k of ['pOff', 'pOn', 'sOff', 'sOn']) {
-      const c = classifyPotential(r[k], cp.electrode);
-      if (c === 'under' || c === 'over') out.push({ level: 'info', where: 'Cell plot', msg: `${r.pos} ${k.startsWith('p') ? 'Port' : 'Starboard'} ${k.endsWith('On') ? 'ON' : 'OFF'}: ${r[k]} mV indicates ${c}-protection` });
+    if (cp && cp.rows) {
+      const hits = { under: [], over: [] };
+      for (const r of cp.rows) for (const k of ['pOff', 'pOn', 'sOff', 'sOn']) {
+        const c = classifyPotential(r[k], cp.electrode);
+        if (c === 'under' || c === 'over') hits[c].push(`${r.pos} ${k.startsWith('p') ? 'Port' : 'Stbd'} ${k.endsWith('On') ? 'ON' : 'OFF'} ${r[k]} mV`);
+      }
+      for (const c of ['under', 'over']) if (hits[c].length) out.push({ level: 'info', where: 'Cell plot', msg: `${hits[c].length} reading(s) show ${c}-protection: ${hits[c].join(', ')}` });
     }
     // Photos
     const photos = job.photos || [];
@@ -229,14 +299,22 @@
     if (!job.vesselPhotoId) out.push({ level: 'warn', where: 'Vessel photo', msg: 'No vessel photo on the cover' });
 
     // Text
-    for (const [k, val] of Object.entries(job.text || {})) lintText(k, val, out);
+    const secName = (key) => {
+      const [k, n] = String(key).split('@');
+      const list = (g.AppData && g.AppData.TEXT_SECTIONS && g.AppData.TEXT_SECTIONS[job.type]) || [];
+      const lab = (list.find((x) => x[0] === k) || [])[1] || k;
+      if (n == null) return lab;
+      const kind = /mgps/i.test(k) ? 'mgpsUnits' : 'iccpUnits';
+      return `${lab} (${((job[kind] || [])[+n] || {}).title || 'unit ' + (+n + 1)})`;
+    };
+    for (const [k, val] of Object.entries(job.text || {})) lintText(secName(k), val, out);
     for (const p of photos) lintText('photo caption', (p.title || '') + ' ' + (p.caption || ''), out);
     return out;
   }
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

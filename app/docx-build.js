@@ -50,7 +50,8 @@
   const pageBreak = () => '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
 
   /** Text convention: "- " bullet, "## " sub-heading, "Note: " callout, "1. " numbered step, other lines paragraphs. */
-  function blocks(text, keepLast) {
+  /** o.list: every plain line becomes a bullet and "Note:" lines are plain text, not the shaded callout (Conclusion / Recommendations). */
+  function blocks(text, keepLast, o = {}) {
     if (!text || !String(text).trim()) return '';
     const out = [];
     const lines = String(text).split(/\r?\n/).filter((l) => l.trim());
@@ -60,11 +61,11 @@
       const isLast = ++li === lines.length;
       if (/^[-•*▪]\s+/.test(l)) out.push(bullet(l.replace(/^[-•*▪]\s+/, '')));
       else if (/^##\s*/.test(l)) out.push(h2(l.replace(/^##\s*/, '')));
-      else if (/^note:/i.test(l)) out.push(note(l.replace(/^note:\s*/i, '')));
+      else if (/^note:/i.test(l)) out.push(o.list ? para(run('Note:  ', { b: true, color: C.navy }) + richRuns(l.replace(/^note:\s*/i, '')), { after: 140, before: 60 }) : note(l.replace(/^note:\s*/i, '')));
       else if (/^\d+[.)]\s+/.test(l)) {
         const m = /^(\d+)[.)]\s+(.*)$/.exec(l);
         out.push(para(run(m[1] + '.', { b: true, color: C.blue }) + run('\t') + richRuns(m[2]), { after: 80, ind: '<w:ind w:left="500" w:hanging="300"/>' }));
-      } else out.push(body(l, { keepNext: keepLast && isLast ? true : undefined }));
+      } else out.push(o.list && !/^\*\S/.test(l) ? bullet(l) : body(l, { keepNext: keepLast && isLast ? true : undefined }));
     }
     return out.join('');
   }
@@ -367,9 +368,9 @@
     };
     const closing = (pbConclusion) => {
       out.push(h1('Conclusion', pbConclusion));
-      out.push(blocks(t.conclusion));
+      out.push(blocks(t.conclusion, false, { list: true }));
       out.push(h1('Recommendations'));
-      out.push(blocks(t.recommendations));
+      out.push(blocks(t.recommendations, false, { list: true }));
       out.push(body('Please contact service@cathelco.com for any further spares or service.', { before: 120 }));
     };
     const resColour = (label, type, v) => {

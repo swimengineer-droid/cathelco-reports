@@ -50,16 +50,17 @@
   #print figcaption span{color:#3E8ED0}
   #print .cover-img{text-align:center;margin-top:14pt}#print .cover-img img{max-width:159mm;max-height:116mm}`;
 
-  function blocks(text) {
+  function blocks(text, o = {}) {
     if (!text || !String(text).trim()) return '';
     let out = '', list = [];
     const flush = () => { if (list.length) { out += `<ul>${list.map((l) => `<li>${rich(l)}</li>`).join('')}</ul>`; list = []; } };
     for (const raw of String(text).split(/\r?\n/)) {
       const l = raw.trim(); if (!l) continue;
       if (/^[-•*▪]\s+/.test(l)) { list.push(l.replace(/^[-•*▪]\s+/, '')); continue; }
+      if (o.list && !/^##|^note:|^\d+[.)]\s+|^\*\S/i.test(l)) { list.push(l); continue; }
       flush();
       if (/^##\s*/.test(l)) out += `<h2>${esc(l.replace(/^##\s*/, ''))}</h2>`;
-      else if (/^note:/i.test(l)) out += note(l.replace(/^note:\s*/i, ''));
+      else if (/^note:/i.test(l)) out += o.list ? `<p><b class="nv">Note:</b>&nbsp; ${rich(l.replace(/^note:\s*/i, ''))}</p>` : note(l.replace(/^note:\s*/i, ''));
       else if (/^\d+[.)]\s+/.test(l)) { const m = /^(\d+)[.)]\s+(.*)$/.exec(l); out += `<p style="padding-left:18pt;text-indent:-14pt"><b style="color:#3E8ED0">${m[1]}.</b>&nbsp; ${rich(m[2])}</p>`; }
       else out += `<p>${rich(l)}</p>`;
     }
@@ -202,7 +203,7 @@
       if (!split) o += blocks(TX('mgpsTesting', 0));
     };
     const spares = () => { const sp = (job.spares || []).filter((r) => r[1]); if (sp.length) o += h1('Spares Used') + dt('SPARES USED', ['Qty', 'Description'], sp); };
-    const closing = (pb) => { o += h1('Conclusion', pb) + blocks(t.conclusion) + h1('Recommendations') + blocks(t.recommendations) + `<p style="margin-top:8pt">Please contact <b class="nv">service@cathelco.com</b> for any further spares or service.</p>`; };
+    const closing = (pb) => { o += h1('Conclusion', pb) + blocks(t.conclusion, { list: true }) + h1('Recommendations') + blocks(t.recommendations, { list: true }) + `<p style="margin-top:8pt">Please contact <b class="nv">service@cathelco.com</b> for any further spares or service.</p>`; };
 
     o += h1('Purpose of Attendance', true) + blocks(t.purpose);
     if (job.type === 'DD') {

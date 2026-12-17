@@ -5,7 +5,8 @@
   const { S, esc, getP, setP } = A;
   const D = AppData;
   const N = '\u2013';
-  const R = { photos: [], result: null, props: null, targets: null }; // per-session state for this card
+  const R = { photos: [], result: null, props: null, targets: null, unit: null };
+  const APP_VERSION = '1.2.0'; // per-session state for this card
 
   const ICCP_KEYS = ['Manufacturer', 'Panel location', 'Serial no.', 'Dated', 'Input', 'Output'];
   const MGPS_KEYS = ['Panel location', 'Input', 'Panel type', 'Serial no.'];
@@ -19,26 +20,41 @@
     const key = !!A.settings().apiKey;
     const thumbs = R.photos.map((p, i) => `<div style="position:relative"><img src="${p.thumb}" style="width:72px;height:96px;object-fit:cover;border-radius:6px"><button class="btn red sm" data-sr="del" data-i="${i}" style="position:absolute;top:2px;right:2px;padding:2px 6px">✕</button></div>`).join('');
     return `<div class="card"><h2>📷 Read system details from photos</h2>
-      <p class="muted" style="margin-top:0">Photograph the ICCP / MGPS rating plates, panel labels, or the hull-equipment schedule on the drawings (up to 6 photos). Claude reads them and you choose what to fill in. Filled values are marked "check me".</p>
+      <p class="muted" style="margin-top:0">For one unit, use <b>📷 Read plate</b> on that unit below. Use this card for the hull-equipment schedule on the drawings, or several plates at once (up to 6 photos). Claude reads them and you choose what to fill in. Filled values are marked "check me".</p>
       ${R.photos.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${thumbs}</div>` : ''}
       <div class="btns"><button class="btn" data-sr="cam">📷 Camera</button><button class="btn ghost" data-sr="gal">🖼 Gallery</button>
       <button class="btn blue" data-sr="read" ${R.photos.length && key ? '' : 'disabled'}>✨ Read ${R.photos.length || ''} photo${R.photos.length === 1 ? '' : 's'}</button></div>
       ${key ? '' : '<p class="muted">Add your Claude API key in Settings to use this.</p>'}
       ${R.result && R.result.uncertain && R.result.uncertain.length ? `<div class="warn warn">Claude was unsure of: <b>${esc([].concat(R.result.uncertain).join(', '))}</b></div>` : ''}
       ${R.result && R.result.notes ? `<div class="warn info">${esc(R.result.notes)}</div>` : ''}
-      ${propsHtml()}</div>`;
+      ${R.unit ? '' : propsHtml()}</div>`;
   }
-  function propsHtml() {
+  function propsHtml(unitMode) {
     const P = R.props;
     if (!P) return '';
-    const tg = targetsHtml();
+    const tg = unitMode ? '' : targetsHtml();
     if (!P.length) return tg + '<div class="warn info">Nothing new found to apply.</div>';
     return tg + `<h3>Found – tick what to apply</h3>${P.map((p, i) => `<label class="f" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px"><input type="checkbox" data-srp="${i}" ${p.on ? 'checked' : ''} style="width:auto;margin-top:3px"><span style="font-weight:normal;color:inherit"><b>${esc(p.label)}</b>: ${esc(p.show)}${p.current ? `<br><span class="muted">currently "${esc(p.current)}"${p.on ? '' : ' – kept unless ticked'}</span>` : ''}</span></label>`).join('')}
       <div class="btns"><button class="btn blue" data-sr="apply">Apply ticked</button><button class="btn ghost" data-sr="clear">Discard</button></div>`;
   }
 
   const orig = window.Views.systems;
-  window.Views.systems = () => card() + orig();
+  window.Views.systems = () => {
+    let h = card() + orig();
+    for (const kind of ['iccpUnits', 'mgpsUnits']) {
+      (S.job[kind] || []).forEach((u, ui) => {
+        h = h.replace(`<div class="tbar"><input data-b="${kind}.${ui}.title"`,
+          `<div class="tbar"><button class="btn blue sm" data-sr="unitcam" data-k="${kind}" data-u="${ui}" title="Read this unit's rating plate" style="white-space:nowrap">📷 Read plate</button><input data-b="${kind}.${ui}.title"`);
+        if (R.unit && R.unit.kind === kind && R.unit.ui === ui) {
+          const box = `<div style="border:2px solid var(--blue);border-radius:10px;padding:8px 10px;margin:6px 0 10px">${R.result && R.result.uncertain && R.result.uncertain.length ? `<div class="warn warn">Claude was unsure of: <b>${esc([].concat(R.result.uncertain).join(', '))}</b></div>` : ''}${propsHtml(true)}</div>`;
+          h = h.replace(`<button class="btn ghost sm" data-act="addfield" data-p="${kind}.${ui}.fields">`, box + `<button class="btn ghost sm" data-act="addfield" data-p="${kind}.${ui}.fields">`);
+        }
+      });
+    }
+    return h;
+  };
+  const origHome = window.Views.home;
+  window.Views.home = () => origHome() + `<p class="muted" style="text-align:center">App version ${APP_VERSION}</p>`;
 
   // ---------- Claude call ----------
   const SYSTEM = 'You read Cathelco ICCP (impressed current cathodic protection) and MGPS (marine growth prevention) equipment details from photos of rating plates, panel labels, drawings and equipment schedules on ships. Transcribe exactly what is visible. Never guess: leave a value empty if it is not legible or not shown, and list anything uncertain in "uncertain".';
@@ -82,8 +98,9 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     const s = text.indexOf('{'), e = text.lastIndexOf('}');
     if (s < 0) throw new Error('Claude did not return any details.');
     const r = JSON.parse(text.slice(s, e + 1));
-    r.iccpUnits = (r.iccpUnits || []).map((u) => normUnit(u, ICCP_KEYS));
-    r.mgpsUnits = (r.mgpsUnits || []).map((u) => normUnit(u, MGPS_KEYS));
+    const ALL = [...new Set([...ICCP_KEYS, ...MGPS_KEYS])];
+    r.iccpUnits = (r.iccpUnits || []).map((u) => normUnit(u, ALL));
+    r.mgpsUnits = (r.mgpsUnits || []).map((u) => normUnit(u, ALL));
     r.uncertain = [].concat(r.uncertain || []).filter((x) => !/panel location|location/i.test(String(x)));
     return r;
   }
@@ -189,24 +206,54 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     });
     A.render();
   }
-  input.addEventListener('change', () => { addFiles([...input.files]); });
+  async function readUnit(files) {
+    const { kind, ui } = R.unit;
+    R.photos = [];
+    await A.busy('Claude is reading the plate…', async () => {
+      for (const f of files.slice(0, 3)) {
+        const p = await AppStore.processPhoto(f, 0, 2000);
+        R.photos.push({ thumb: p.thumb, b64: await AppStore.blobToBase64(p.blob) });
+      }
+      const r = await read();
+      const other = kind === 'iccpUnits' ? 'mgpsUnits' : 'iccpUnits';
+      const keys = kind === 'iccpUnits' ? ICCP_KEYS : MGPS_KEYS;
+      const pick = (arr) => (arr || []).find((u) => Object.values(u).some((v) => clean(v)));
+      let u = pick(r[kind]);
+      if (!u) { const o = pick(r[other]); if (o) { u = {}; for (const k of keys) if (o[k]) u[k] = o[k]; } }
+      R.result = { [kind]: u ? [u] : [], uncertain: r.uncertain || [] };
+      R.targets = { iccpUnits: [], mgpsUnits: [] }; R.targets[kind] = [ui];
+      R.props = buildProps(R.result);
+      R.photos = [];
+    });
+    A.render();
+  }
+  input.addEventListener('change', () => {
+    const files = [...input.files];
+    if (R.unit && R.unit.pending) { R.unit.pending = false; readUnit(files); } else addFiles(files);
+  });
 
   document.getElementById('main').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-sr]');
     if (!b || !S.job) return;
     e.preventDefault();
     const a = b.dataset.sr;
-    if (a === 'cam' || a === 'gal') { input.value = ''; if (a === 'cam') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture'); input.click(); return; }
+    if (a === 'unitcam') {
+      if (!A.settings().apiKey) { A.toast('Add your Claude API key in Settings first.'); return; }
+      R.unit = { kind: b.dataset.k, ui: +b.dataset.u, pending: true }; R.props = null; R.result = null;
+      input.value = ''; input.removeAttribute('capture'); input.click(); return;
+    }
+    if (a === 'cam' || a === 'gal') { R.unit = null; input.value = ''; if (a === 'cam') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture'); input.click(); return; }
     if (a === 'del') { R.photos.splice(+b.dataset.i, 1); A.render(); return; }
-    if (a === 'clear') { R.props = null; R.result = null; A.render(); return; }
+    if (a === 'clear') { R.props = null; R.result = null; R.unit = null; A.render(); return; }
     if (a === 'read') {
+      R.unit = null;
       await A.busy('Claude is reading the photos…', async () => { R.result = await read(); R.targets = { iccpUnits: autoTargets('iccpUnits', R.result.iccpUnits), mgpsUnits: autoTargets('mgpsUnits', R.result.mgpsUnits) }; R.props = buildProps(R.result); });
       A.render(); return;
     }
     if (a === 'apply') {
       const n = R.props.filter((p) => p.on).length;
       R.props.filter((p) => p.on).forEach((p) => p.apply());
-      R.props = null; R.photos = []; R.result = null;
+      R.props = null; R.photos = []; R.result = null; R.unit = null;
       A.save(); A.render(); A.toast(`${n} item(s) filled in – marked "check me".`);
     }
   });
@@ -218,5 +265,5 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
   });
   // Clear the card when another job is opened.
   const open = A.openJob;
-  A.openJob = async (id) => { R.photos = []; R.props = null; R.result = null; return open(id); };
+  A.openJob = async (id) => { R.photos = []; R.props = null; R.result = null; R.unit = null; return open(id); };
 })();

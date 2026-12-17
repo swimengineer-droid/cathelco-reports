@@ -68,11 +68,11 @@
  "notes": "anything useful that does not fit above, one short sentence",
  "uncertain": ["fields you were unsure of"]
 }
-Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; Output like "24 V, 300 A"; Dated as "Month YYYY" when only a month is shown. Group consecutive identical hull equipment as a range with an en dash ("Anode 1 ${N} 4"). Hull equipment columns: number/name, equipment type, size or material. Panel location only if written on the plate or label; otherwise leave it empty and do not list it as uncertain. On Cathelco rating plates the "CA" / "CA No." / "Contract No." number IS the serial number: put it in "Serial no." without the "CA" label (e.g. plate "CA No. 97449-3" -> "Serial no.": "97449-3"). Do not invent a manufacturer: use "Cathelco" only if shown.`;
+Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; Output like "24 V, 300 A"; Dated as "Month YYYY" when only a month is shown. Group consecutive identical hull equipment as a range with an en dash ("Anode 1 ${N} 4"). Hull equipment columns: number/name, equipment type, size or material. Panel location only if written on the plate or label; otherwise leave it empty and do not list it as uncertain. On Cathelco rating plates the "CA" / "CA No." / "Contract No." number IS the serial number: put it in "Serial no." without the "CA" label (e.g. plate "CA No. 97449-3" -> "Serial no.": "97449-3"). MGPS panels: "Panel type" is the MGPS control panel type or model code, for example "RS/2Q/4W/SM" or "CR/1Q/2W", usually labelled Type, Model, Unit type, Panel or Ref; never put it in Serial no. or Output. ICCP panels have no Panel type field: put an ICCP type or model code under the key "Type". Also give every labelled value printed on each plate, exactly as written, in "plateText" on that unit, e.g. "plateText": [["Type", "RS/2Q/4W/SM"], ["Volts", "220"]]. Do not invent a manufacturer: use "Cathelco" only if shown.`;
 
   // Map Claude's keys (e.g. "CA No.", "Serial number", "Supply") onto the app's field names.
   function normUnit(u, keys) {
-    const out = {};
+    const out = {}, extras = [];
     for (const [k0, v0] of Object.entries(u || {})) {
       const k = String(k0).toLowerCase().replace(/[^a-z ]/g, ' ').trim();
       let v = String(v0 == null ? '' : v0).trim();
@@ -83,16 +83,24 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
       else if (/date|year|built|manufactured/.test(k)) key = 'Dated';
       else if (/input|supply/.test(k)) key = 'Input';
       else if (/output|rating/.test(k)) key = 'Output';
-      else if (/type|model/.test(k)) key = 'Panel type';
+      else if (/type|model|designation|unit ref|panel ref|^ref|product|^panel$/.test(k)) key = 'Panel type';
       if (key && keys.includes(key) && v && !out[key]) out[key] = v;
+      else if (v && k0 !== 'plateText') extras.push([String(k0).trim(), v]);
     }
+    for (const pr of [].concat(u && u.plateText || [])) {
+      const [lab, val] = [].concat(pr).map((x) => String(x == null ? '' : x).trim());
+      if (!val || Object.values(out).some((o) => o.toUpperCase().includes(val.toUpperCase()) || val.toUpperCase().includes(o.toUpperCase())) || extras.some((e) => e[1] === val)) continue;
+      extras.push([lab || 'Plate', val]);
+    }
+    if (extras.length) out._extras = extras;
     return out;
   }
 
-  async function read() {
+  async function read(hint) {
     const content = [];
     for (const p of R.photos) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.b64 } });
-    content.push({ type: 'text', text: ASK });
+    content.push({ type: 'text', text: (hint === 'mgpsUnits' ? 'These photos show ONE Cathelco MGPS (marine growth prevention) control panel: return it as the single entry in "mgpsUnits". '
+      : hint === 'iccpUnits' ? 'These photos show ONE Cathelco ICCP control unit: return it as the single entry in "iccpUnits". ' : '') + ASK });
     const text = await AppStore.claude({ system: SYSTEM, content, maxTokens: 2500 });
     const s = text.indexOf('{'), e = text.lastIndexOf('}');
     if (s < 0) throw new Error('Claude did not return any details.');
@@ -133,7 +141,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     const rows = [];
     for (const [kind, label] of [['iccpUnits', 'ICCP'], ['mgpsUnits', 'MGPS']]) {
       (r[kind] || []).forEach((u, n) => {
-        if (!Object.values(u).some((v) => clean(v))) return;
+        if (!Object.entries(u).some(([k, v]) => k !== '_extras' && clean(v)) && !(u._extras || []).length) return;
         const opts = (S.job[kind] || []).map((h, hi) => `<option value="${hi}" ${R.targets[kind][n] === hi ? 'selected' : ''}>${esc(h.title || label + ' UNIT ' + (hi + 1))}</option>`).join('') + `<option value="-1" ${R.targets[kind][n] === -1 ? 'selected' : ''}>+ New ${label} unit</option>`;
         rows.push(`<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1"><b>${label} plate${(r[kind].length > 1 ? ' ' + (n + 1) : '')}</b>${clean(u['Serial no.']) ? ' · ' + esc(clean(u['Serial no.'])) : ''} →</span><select data-srt="${kind}:${n}" style="width:auto;padding:6px">${opts}</select></div>`);
       });
@@ -155,6 +163,14 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
           if (made[n] == null) { j[kind].push({ title: `${label} UNIT ${j[kind].length + 1}`, fields: keys.map((kk) => [kk, kk === 'Manufacturer' ? 'Cathelco' : '']) }); made[n] = j[kind].length - 1; }
           return made[n];
         };
+        const ex = [...(u._extras || [])];
+        if (kind === 'iccpUnits' && clean(u['Panel type'])) ex.unshift(['Type', clean(u['Panel type'])]);
+        const exP = [];
+        for (const [lab, val] of ex) {
+          const exists = tgt && tgt.fields.some((f) => clean(f[1]).toUpperCase() === val.toUpperCase());
+          if (exists) continue;
+          exP.push({ label: `${name} – add line "${lab}"`, show: val, on: false, apply: () => { const ui2 = getUnit(); j[kind][ui2].fields.push([lab, val]); mark(`${kind}.${ui2}.fields.${j[kind][ui2].fields.length - 1}.1`); } });
+        }
         for (const k of keys) {
           const v = clean(u[k]); if (!v) continue;
           const fi = tgt ? tgt.fields.findIndex((f) => clean(f[0]).toLowerCase() === k.toLowerCase()) : -1;
@@ -168,6 +184,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
             t.fields[i][1] = v; mark(`${kind}.${ui}.fields.${i}.1`);
           } });
         }
+        P.push(...exP);
       });
     };
     if (r.vessel) {
@@ -213,12 +230,12 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
         const p = await AppStore.processPhoto(f, 0, 2000);
         R.photos.push({ thumb: p.thumb, b64: await AppStore.blobToBase64(p.blob) });
       }
-      const r = await read();
+      const r = await read(kind);
       const other = kind === 'iccpUnits' ? 'mgpsUnits' : 'iccpUnits';
       const keys = kind === 'iccpUnits' ? ICCP_KEYS : MGPS_KEYS;
-      const pick = (arr) => (arr || []).find((u) => Object.values(u).some((v) => clean(v)));
+      const pick = (arr) => (arr || []).find((u) => Object.entries(u).some(([k, v]) => k !== '_extras' && clean(v)) || (u._extras || []).length);
       let u = pick(r[kind]);
-      if (!u) { const o = pick(r[other]); if (o) { u = {}; for (const k of keys) if (o[k]) u[k] = o[k]; } }
+      if (!u) { const o = pick(r[other]); if (o) { u = { _extras: o._extras || [] }; for (const k of keys) if (o[k]) u[k] = o[k]; } }
       R.result = { [kind]: u ? [u] : [], uncertain: r.uncertain || [] };
       R.targets = { iccpUnits: [], mgpsUnits: [] }; R.targets[kind] = [ui];
       R.props = buildProps(R.result);

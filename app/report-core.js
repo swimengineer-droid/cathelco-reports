@@ -104,6 +104,76 @@
     });
   }
   /** Per-unit text option. Findings default to one box for all units, other sections to one box per unit. */
+
+  // ---------- per-unit equipment, unit names, photo order ----------
+  /** MGPS inspection items (Tests page → MGPS): key, report sub-heading. */
+  const MGPS_INSP = [['panel', 'Control panel'], ['jbox', 'Junction boxes'], ['caps', 'Safety caps'], ['anodes', 'Anodes']];
+  const rowsOn = (rows) => (rows || []).some((r) => [].concat(r).some((c) => String(c == null ? '' : c).trim()));
+  /** Older jobs kept one hull-equipment / MGPS-anode table for the whole ship: move it into unit 1. Safe to run repeatedly. */
+  function migrate(job) {
+    if (!job) return job;
+    const move = (kind, key, field, title) => {
+      if (!rowsOn(job[key])) { if (job[key]) job[key] = []; return; }
+      job[kind] = job[kind] || [];
+      if (!job[kind].length) job[kind].push({ title, fields: [] });
+      if (!rowsOn(job[kind][0][field])) job[kind][0][field] = job[key];
+      job[key] = [];
+    };
+    move('iccpUnits', 'hullEquipment', 'hull', 'ICCP UNIT 1');
+    move('mgpsUnits', 'mgpsAnodes', 'anodes', 'MGPS UNIT 1');
+    (job.iccpUnits || []).forEach((u) => { if (!Array.isArray(u.hull)) u.hull = []; });
+    (job.mgpsUnits || []).forEach((u) => { if (!Array.isArray(u.anodes)) u.anodes = []; });
+    return job;
+  }
+  /** Position of an ICCP unit outside the System Description: from its title/location if it says, else unit 1 = Aft, unit 2 = Forward. */
+  function iccpPos(job, ui) {
+    const u = (job.iccpUnits || [])[ui] || {};
+    const loc = ((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1] || '';
+    const s = `${u.title || ''}`.toUpperCase();
+    if (/\b(FWD|FORWARD|FORE|BOW)\b/.test(s)) return 'Forward';
+    if (/\bAFT\b|\bSTERN\b/.test(s)) return 'Aft';
+    if (/\bbow\b|forward|\bfwd\b/i.test(loc)) return 'Forward';
+    return ui === 0 ? 'Aft' : ui === 1 ? 'Forward' : `Unit ${ui + 1}`;
+  }
+  /** "Aft ICCP" / "Forward ICCP" when the ship has several ICCP units, else "ICCP". */
+  const iccpLabel = (job, ui) => ((job.iccpUnits || []).length > 1 ? `${iccpPos(job, ui)} ICCP` : 'ICCP');
+  /** Unit table title in the System Description: "ICCP UNIT 1 – AFT" (position added when several units and not already in the title). */
+  function descTitle(job, kind, ui) {
+    const u = (job[kind] || [])[ui] || {};
+    const t = u.title || (kind === 'iccpUnits' ? 'ICCP' : 'MGPS') + ' UNIT ' + (ui + 1);
+    if (kind !== 'iccpUnits' || (job.iccpUnits || []).length < 2 || /\b(AFT|FWD|FORWARD|FORE|BOW|STERN)\b/i.test(t)) return t;
+    return `${t} ${NDASH} ${iccpPos(job, ui).toUpperCase()}`;
+  }
+  /** Photo order inside a section follows the report (e.g. mains → back EMF → reference cells → … → alarm). Untitled-match photos stay after the photo taken before them. */
+  const RANKS = {
+    testing: [[/load/i, 7], [/alarm/i, 8], [/auto/i, 5], [/manual/i, 6], [/mains|input volt|supply/i, 0], [/earth|continuity/i, 4], [/resist|insulation|megger/i, 3], [/ref/i, 2], [/emf|anode/i, 1]],
+    undocking: [[/resist|insulation|megger/i, 0], [/earth|continuity/i, 1]],
+    mgps_tests: [[/volt/i, 0], [/current|amp|display|setting/i, 1]],
+    cellplot: [[/\boff\b/i, 0], [/\bon\b/i, 1]],
+  };
+  function orderPhotos(job, list, secOrder) {
+    const order = secOrder || [];
+    const last = {};
+    const ranked = (list || []).map((p, i) => {
+      const k = p.section + ':' + (p.unit || 0);
+      const rules = RANKS[p.section];
+      const txt = `${p.title || ''} ${p.caption || ''}`;
+      let r = rules ? (rules.find(([re]) => re.test(txt)) || [])[1] : 0;
+      if (r == null) r = k in last ? last[k] : -1;
+      last[k] = r;
+      return { p, i, r };
+    });
+    const si = (s) => { const x = order.indexOf(s); return x < 0 ? 999 : x; };
+    return ranked.sort((a, b) => (si(a.p.section) - si(b.p.section)) || ((a.p.unit || 0) - (b.p.unit || 0)) || (a.r - b.r) || (a.i - b.i)).map((x) => x.p);
+  }
+  /** Where to crop a photo so every photo fills the same portrait 3:4 frame (fractions cut from each side). */
+  function cropTo(w, h, aspect = 3 / 4) {
+    const r = w / h;
+    if (Math.abs(r - aspect) < 0.01) return { l: 0, t: 0, r: 0, b: 0 };
+    if (r > aspect) { const c = (1 - aspect / r) / 2; return { l: c, r: c, t: 0, b: 0 }; }
+    const c = (1 - r / aspect) / 2; return { l: 0, r: 0, t: c, b: c };
+  }
+
   function isSplit(job, key) {
     const o = job.textSplit || {};
     return key in o ? !!o[key] : !/^findings/.test(key);
@@ -314,7 +384,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

@@ -137,28 +137,38 @@
     let docPr = 1;
     return {
       media,
-      drawing(photoId, img, maxW, maxH) {
+      /** frame=true: crop the photo to fill exactly maxW × maxH (every photo the same size and shape). */
+      drawing(photoId, img, maxW, maxH, frame) {
         let { w, h } = img;
         const s = Math.min(maxW / w, maxH / h);
-        const cx = Math.round(w * s * EMU_PX), cy = Math.round(h * s * EMU_PX);
+        let cx = Math.round(w * s * EMU_PX), cy = Math.round(h * s * EMU_PX), src = '<a:srcRect/>';
+        if (frame) {
+          const c = RC().cropTo(w, h, maxW / maxH), f = (x) => Math.round(x * 100000);
+          cx = Math.round(maxW * EMU_PX); cy = Math.round(maxH * EMU_PX);
+          if (c.l || c.t) src = `<a:srcRect l="${f(c.l)}" t="${f(c.t)}" r="${f(c.r)}" b="${f(c.b)}"/>`;
+        }
         let m = media.find((x) => x.photoId === photoId);
         if (!m) { m = { photoId, rId: 'rIdImg' + (media.length + 1), name: `img${media.length + 1}.jpg`, bytes: img.bytes }; media.push(m); }
         const id = docPr++;
-        return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent t="0" r="0" b="0" l="0"/><wp:docPr id="${id}" name="Picture ${id}" descr=""/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="${m.name}" descr=""/><pic:cNvPicPr><a:picLocks noChangeAspect="1" noChangeArrowheads="1"/></pic:cNvPicPr></pic:nvPicPr><pic:blipFill><a:blip r:embed="${m.rId}" cstate="none"/><a:srcRect/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr bwMode="auto"><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+        return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent t="0" r="0" b="0" l="0"/><wp:docPr id="${id}" name="Picture ${id}" descr=""/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="${m.name}" descr=""/><pic:cNvPicPr><a:picLocks noChangeAspect="1" noChangeArrowheads="1"/></pic:cNvPicPr></pic:nvPicPr><pic:blipFill><a:blip r:embed="${m.rId}" cstate="none"/>${src}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr bwMode="auto"><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
       },
     };
   }
 
-  function build(job, images) {
+  function build(job0, images) {
     const R = RC();
+    const job = R.migrate(JSON.parse(JSON.stringify(job0)));
+    const SEC_ORDER = ((g.AppData && g.AppData.PHOTO_SECTIONS && g.AppData.PHOTO_SECTIONS[job.type]) || []).map((x) => x.key);
+    job.photos = R.orderPhotos(job, job.photos || [], SEC_ORDER);
     const I = makeImages();
     const t = job.text || {};
     const tests = job.tests || {};
     const inc = job.include || { iccp: true, mgps: true };
-    const UNIT_KIND = (sec) => (['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'].includes(sec) ? 'iccpUnits' : ['mgps_unit', 'mgps_inspection'].includes(sec) ? 'mgpsUnits' : null);
+    const UNIT_KIND = (sec) => (['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'].includes(sec) ? 'iccpUnits' : ['mgps_unit', 'mgps_inspection', 'mgps_tests'].includes(sec) ? 'mgpsUnits' : null);
     const unitsOf = (sec) => { const k = UNIT_KIND(sec); return k ? (job[k] || []) : []; };
     const unitIdx = (p) => Math.min(p.unit || 0, Math.max(0, unitsOf(p.section).length - 1));
-    const unitName = (sec, i) => { const u = unitsOf(sec)[i] || {}; const loc = clean(((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1]); return (u.title || 'Unit ' + (i + 1)) + (loc ? ' \u2013 ' + loc : ''); };
+    // Unit numbers only appear in the System Description; elsewhere ICCP units are named by position (unit 1 = Aft, unit 2 = Forward).
+    const unitName = (sec, i) => { if (UNIT_KIND(sec) === 'iccpUnits') return R.iccpLabel(job, i); const u = unitsOf(sec)[i] || {}; const loc = clean(((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1]); return (u.title || 'Unit ' + (i + 1)) + (loc ? ' \u2013 ' + loc : ''); };
     const clean = (v) => String(v == null ? '' : v).trim();
     const photosIn = (sec) => (job.photos || []).filter((p) => p.section === sec && images[p.id]);
     const out = [];
@@ -166,7 +176,7 @@
     // Photo row: photo left (portrait ~195×260 px), caption right with bold navy title and blue left border.
     function photoRow(p) {
       const img = images[p.id];
-      const pic = para(I.drawing(p.id, img, 195, 260), { after: 0, before: 0, jc: 'center' });
+      const pic = para(I.drawing(p.id, img, 195, 260, true), { after: 0, before: 0, jc: 'center' });
       const capParas = [para(run(p.title || '', { b: true, color: C.navy }), { after: 100, before: 0 })]
         .concat(String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => para(richRuns(s.trim(), { sz: 19 }), { after: 100, before: 0 })));
       const capBorders = `<w:top w:val="single" w:color="${C.rule}" w:sz="4"/><w:left w:val="single" w:color="${C.blue}" w:sz="18"/><w:bottom w:val="single" w:color="${C.rule}" w:sz="4"/><w:right w:val="single" w:color="${C.rule}" w:sz="4"/>`;
@@ -179,7 +189,7 @@
     // Per-unit text: unit 1 uses the plain key, unit n uses "key@n-1".
     const TX = (key, ui) => (ui ? t[`${key}@${ui}`] : t[key]) || '';
     const isMulti = (kind) => (job[kind] || []).length > 1;
-    const uTitle = (kind, ui) => ((job[kind] || [])[ui] || {}).title || (kind === 'iccpUnits' ? 'ICCP' : 'MGPS') + ' UNIT ' + (ui + 1);
+    const uTitle = (kind, ui) => (kind === 'iccpUnits' ? R.iccpLabel(job, ui) : ((job[kind] || [])[ui] || {}).title || 'MGPS UNIT ' + (ui + 1));
     const noteU = (k, ui) => (TX(k + 'Note', ui) ? note(TX(k + 'Note', ui).replace(/^note:\s*/i, '')) : '');
     const hasUnitText = (key, kind) => (job[kind] && job[kind].length ? job[kind] : [{}]).some((_, ui) => String(TX(key, ui)).trim());
     /** Text + photos (+ Note) of one report section, split by unit when the job has several units. */
@@ -198,44 +208,20 @@
       if (units.length < 2) return list.map(photoRow).join('');
       return units.map((u, ui) => { const mine = list.filter((p) => unitIdx(p) === ui); return mine.length ? h2(unitName(sec, ui)) + mine.map(photoRow).join('') : ''; }).join('');
     };
-    const idxTitle = (p) => (unitsOf(p.section).length > 1 ? `${p.title || p.caption || ''} \u2013 ${unitsOf(p.section)[unitIdx(p)].title || 'Unit ' + (unitIdx(p) + 1)}` : (p.title || p.caption || ''));
+    const idxTitle = (p) => (unitsOf(p.section).length > 1 ? `${p.title || p.caption || ''} \u2013 ${UNIT_KIND(p.section) === 'iccpUnits' ? R.iccpPos(job, unitIdx(p)) : unitsOf(p.section)[unitIdx(p)].title || 'Unit ' + (unitIdx(p) + 1)}` : (p.title || p.caption || ''));
 
+    /** Photograph Index: 2 columns, every photo the same portrait size, rows flow onto pages (a row never splits). */
     function photoIndex(list) {
-      const res = [];
-      let n = 0;
-      const capCell = (p, w, idx, maxW, maxH) => cell(w,
-        para(I.drawing(p.id, images[p.id], maxW, maxH), { after: 80, before: 0, jc: 'center' }) +
+      const capCell = (p, w, idx) => cell(w,
+        para(I.drawing(p.id, images[p.id], 226, 301, true), { after: 80, before: 0, jc: 'center' }) +
         para(run(idx + '.  ', { b: true, color: C.blue, sz: 18 }) + run(idxTitle(p), { b: true, color: C.navy, sz: 18 }), { after: 0, before: 0, jc: 'center' }),
         { borders: NO_B, mar: [140, 120, 140, 120] });
-      let i = 0;
-      let firstTable = true;
-      while (i < list.length) {
-        const p = list[i];
-        const land = images[p.id].w > images[p.id].h * 1.15;
-        if (land) {
-          n++;
-          res.push(tbl([W], [row([capCell(p, W, n, 560, 380)])], { noBorders: true }) + spacer(120));
-          i++; firstTable = false; continue;
-        }
-        // up to 4 portrait photos in a 2 × 2 grid
-        const grid = [];
-        while (grid.length < 4 && i < list.length) {
-          const q = list[i];
-          if (images[q.id].w > images[q.id].h * 1.15) break;
-          grid.push(q); i++;
-        }
-        if (!firstTable) res.push(pageBreak());
-        const rws = [];
-        for (let k = 0; k < grid.length; k += 2) {
-          const a = grid[k], b = grid[k + 1];
-          const ca = capCell(a, 4513, ++n, 226, 301);
-          const cb = b ? capCell(b, 4514, ++n, 226, 301) : cell(4514, para('', {}), { borders: NO_B });
-          rws.push(row([ca, cb]));
-        }
-        res.push(tbl([4513, 4514], rws, { noBorders: true }));
-        firstTable = false;
+      const rws = [];
+      for (let k = 0; k < list.length; k += 2) {
+        const a = list[k], b = list[k + 1];
+        rws.push(row([capCell(a, 4513, k + 1), b ? capCell(b, 4514, k + 2) : cell(4514, para('', {}), { borders: NO_B })]));
       }
-      return res.join('');
+      return rws.length ? tbl([4513, 4514], rws, { noBorders: true }) : '';
     }
 
     function unitTables(units) {
@@ -267,25 +253,42 @@
     if (job.vesselPhotoId && images[job.vesselPhotoId]) out.push(para(I.drawing(job.vesselPhotoId, images[job.vesselPhotoId], 602, 440), { after: 0, before: 0, jc: 'center' }));
 
     // ---------- Shared sections ----------
+    /** One block per unit: unit table, that unit's equipment table directly underneath, then its control-unit photos / text. */
+    const descUnits = (kind, key, sec, eqTable) => {
+      const us = (job[kind] || []);
+      const multi = us.length > 1, split = multi && SPL(key);
+      us.forEach((u, ui) => {
+        out.push(kvTable(R.descTitle(job, kind, ui), R.unitFields(u.fields), [3200, 5827]) + spacer(120));
+        const eq = eqTable(u);
+        if (eq) out.push(eq);
+        const ph = photosIn(sec).filter((p) => !multi || unitIdx(p) === ui);
+        if (split) out.push(blocks(TX(key, ui), ph.length > 0));
+        out.push(ph.map(photoRow).join(''));
+        if (split) out.push(noteU(key, ui));
+      });
+      return split;
+    };
     const iccpDesc = (pb) => {
       if (!inc.iccp) return;
       out.push(h1('ICCP: System Description', pb));
       out.push(body((job.iccpUnits || []).length > 1 ? 'The ICCP systems comprise the following equipment:' : 'The ICCP system comprises the following equipment:', { keepNext: true }));
-      out.push(unitTables(job.iccpUnits));
-      const he = (job.hullEquipment || []).filter((r) => r[0]);
-      if (he.length) out.push(dataTable('HULL EQUIPMENT', ['Anode / electrode no.', 'Equipment type', 'Size / material'], he.map((r) => r.map((c) => R.tidyUnits(c))), [3600, 2700, 2727]));
+      const split = descUnits('iccpUnits', 'iccpDesc', 'iccp_unit', (u) => {
+        const he = (u.hull || []).filter((r) => r[0]);
+        return he.length ? dataTable('HULL EQUIPMENT', ['Anode / electrode no.', 'Equipment type', 'Size / material'], he.map((r) => r.map((c) => R.tidyUnits(c))), [3600, 2700, 2727]) : '';
+      });
       const anc = (job.ancillary || []).filter((r) => r[1]);
       if (anc.length) out.push(dataTable('ANCILLARY EQUIPMENT', ['Qty', 'Ancillary equipment'], anc, [1400, 7627]));
-      out.push(unitSection('iccpDesc', 'iccp_unit', 'iccpUnits'));
+      if (!split) { out.push(blocks(TX('iccpDesc', 0))); out.push(noteU('iccpDesc', 0)); }
     };
     const mgpsDesc = (pb) => {
       if (!inc.mgps) return;
       out.push(h1('MGPS: System Description', pb));
-      out.push(body((job.mgpsUnits || []).length > 1 ? 'The MGPS comprises the following equipment:' : 'The MGPS comprises the following equipment:', { keepNext: true }));
-      out.push(unitTables(job.mgpsUnits));
-      const an = (job.mgpsAnodes || []).filter((r) => r[0]);
-      if (an.length) out.push(dataTable('MGPS ANODES', ['Anode no.', 'Equipment type'], an.map((r) => r.map((c) => R.tidyUnits(c))), [4513, 4514]));
-      out.push(unitSection('mgpsDesc', 'mgps_unit', 'mgpsUnits'));
+      out.push(body('The MGPS comprises the following equipment:', { keepNext: true }));
+      const split = descUnits('mgpsUnits', 'mgpsDesc', 'mgps_unit', (u) => {
+        const an = (u.anodes || []).filter((r) => r[0]);
+        return an.length ? dataTable('MGPS ANODES', ['Anode no.', 'Equipment type'], an.map((r) => r.map((c) => R.tidyUnits(c))), [4513, 4514]) : '';
+      });
+      if (!split) { out.push(blocks(TX('mgpsDesc', 0))); out.push(noteU('mgpsDesc', 0)); }
     };
     const findings = () => {
       out.push(h1('Findings on Arrival'));
@@ -297,23 +300,52 @@
       }
       if (t.findingsOther) out.push(blocks(t.findingsOther));
     };
-    const mgpsTesting = () => {
+    const nzs = (v) => String(v == null ? '' : v).trim() !== '';
+    const mgList = () => ((job.mgpsUnits && job.mgpsUnits.length) ? job.mgpsUnits : [{}]);
+    const lead = (t2) => para(run(t2, { b: true, color: C.navy }), { after: 60, before: 60, keepNext: true });
+    /** MGPS Inspection: per unit the four inspection items (Tests page), the comments box and – on dry-dock reports – the photos. */
+    const mgpsInspection = (withPhotos) => {
       if (!inc.mgps) return;
-      const mus = (job.mgpsUnits && job.mgpsUnits.length) ? job.mgpsUnits : [{}];
-      const list = mus.map((uu, ui) => ({ uu, ui, m: ((tests.mgps || [])[ui]) })).filter(({ m, ui }) => String(SPL('mgpsTesting') ? TX('mgpsTesting', ui) : (ui === 0 ? TX('mgpsTesting', 0) : '')).trim() || (m && (String(m.voltage || '').trim() || (m.anodes || []).some((r) => [r.set, r.disp, r.meas].some((v) => String(v || '').trim())))));
+      const mus = mgList(), multi = mus.length > 1, split = multi && SPL('mgpsInspection');
+      const units = mus.map((uu, ui) => {
+        const insp = (((tests.mgps || [])[ui] || {}).insp) || {};
+        const items = R.MGPS_INSP.filter(([k]) => nzs(insp[k])).map(([k, lab]) => [lab, insp[k]]);
+        const txt = split ? TX('mgpsInspection', ui) : '';
+        const ph = withPhotos ? photosIn('mgps_inspection').filter((p) => !multi || unitIdx(p) === ui) : [];
+        return { uu, ui, items, txt, ph };
+      });
+      const combined = !split ? TX('mgpsInspection', 0) : '';
+      if (!units.some((x) => x.items.length || nzs(x.txt) || x.ph.length) && !nzs(combined)) return;
+      out.push(h1('MGPS Inspection'));
+      units.forEach(({ uu, ui, items, txt, ph }) => {
+        if (!items.length && !nzs(txt) && !ph.length) return;
+        if (multi) out.push(h2(uu.title || 'MGPS UNIT ' + (ui + 1)));
+        items.forEach(([lab, v]) => { out.push(multi ? lead(lab) : h2(lab)); out.push(blocks(v)); });
+        if (nzs(txt)) out.push(blocks(txt, ph.length > 0));
+        out.push(ph.map(photoRow).join(''));
+        if (split) out.push(noteU('mgpsInspection', ui));
+      });
+      if (nzs(combined)) out.push(blocks(combined));
+      if (!split) out.push(noteU('mgpsInspection', 0));
+    };
+    /** MGPS Output Tests: output voltage and current output per unit (+ dry-dock photos). */
+    const mgpsTesting = (withPhotos) => {
+      if (!inc.mgps) return;
+      const mus = mgList(), multi = mus.length > 1, split = SPL('mgpsTesting');
+      const list = mus.map((uu, ui) => ({ uu, ui, m: ((tests.mgps || [])[ui]) || {}, ph: withPhotos ? photosIn('mgps_tests').filter((p) => !multi || unitIdx(p) === ui) : [] }))
+        .filter(({ m, ui, ph }) => ph.length || nzs(split ? TX('mgpsTesting', ui) : (ui === 0 ? TX('mgpsTesting', 0) : '')) || nzs(m.voltage) || (m.anodes || []).some((r) => [r.set, r.disp, r.meas].some(nzs)));
       if (!list.length) return;
-      out.push(h1('MGPS System Testing'));
-      const mgEnd = () => { if (!SPL('mgpsTesting')) out.push(blocks(TX('mgpsTesting', 0))); };
-      list.forEach(({ uu, ui, m }) => {
-        if (mus.length > 1) out.push(h2(uu.title || 'MGPS UNIT ' + (ui + 1)));
-        m = m || {};
-        if (String(m.voltage || '').trim()) {
-          out.push(h2('Output voltage test'));
+      out.push(h1('MGPS Output Tests'));
+      list.forEach(({ uu, ui, m, ph }) => {
+        if (multi) out.push(h2(uu.title || 'MGPS UNIT ' + (ui + 1)));
+        const sub = (x) => out.push(multi ? lead(x) : h2(x));
+        if (nzs(m.voltage)) {
+          sub('Output voltage test');
           out.push(body(`The anodes were tested in turn to check the output voltage from the control panel. A voltage of ${R.withUnit(m.voltage, 'V')} was recorded from each anode cable to ground.`));
         }
-        const rows = (m.anodes || []).filter((r) => r.n && [r.set, r.disp, r.meas].some((v) => String(v || '').trim()));
+        const rows = (m.anodes || []).filter((r) => r.n && [r.set, r.disp, r.meas].some(nzs));
         if (rows.length) {
-          out.push(h2('Current output'));
+          sub('Current output');
           out.push(body('Each anode terminal within the control panel was tested in turn to check that the current displayed on the panel matches the actual current output.', { keepNext: true }));
           const off = (r) => { const d = R.parseReading(r.disp).num, x = R.parseReading(r.meas).num; return d != null && x != null && Math.abs(d - x) > 0.5; };
           out.push(dataTable(null, ['Anode', 'Setting', 'Displayed', 'Measured'], rows.map((r) => [r.n, R.withUnit(r.set, 'A'), R.withUnit(r.disp, 'A'), { t: R.withUnit(r.meas, 'A'), color: off(r) ? C.red : null }]), [2256, 2257, 2257, 2257]));
@@ -322,9 +354,10 @@
           if (bad.length) out.push(body(`The displayed current did not match the measured current (\u00b1 0.5 A) at ${bad.map((r) => r.n).join(', ')}.`));
           else if (both.length) out.push(body('All anodes\u2019 displayed current output matched the measured current output (\u00b1 0.5 A).'));
         }
-        if (SPL('mgpsTesting')) out.push(blocks(TX('mgpsTesting', ui)));
+        if (split) out.push(blocks(TX('mgpsTesting', ui), ph.length > 0));
+        out.push(ph.map(photoRow).join(''));
       });
-      mgEnd();
+      if (!split) out.push(blocks(TX('mgpsTesting', 0)));
     };
     const spares = () => {
       const sp = (job.spares || []).filter((r) => r[1]);
@@ -363,7 +396,7 @@
             const ph = multi ? photosIn('undocking').filter((p) => unitIdx(p) === ui) : photosIn('undocking');
             const ut = SPL('undocking') ? TX('undocking', ui) : '';
             if (!groups.length && !String(ut).trim() && !ph.length) return;
-            if (multi) out.push(h2(uu.title || 'ICCP UNIT ' + (ui + 1)));
+            if (multi) out.push(h2(R.iccpLabel(job, ui)));
             groups.forEach((grp, gi) => {
               const tb = dataTable(grp.group || 'RESULTS', ['Anode / electrode no.', 'Equipment type', 'Resistance'],
                 grp.rows.map((r) => [r.no, { t: r.type || 'N/A' }, resColour(r.no, r.type, r.value)]), [4000, 2700, 2327]);
@@ -377,8 +410,8 @@
         }
       }
       mgpsDesc(false);
-      if (inc.mgps && sectionUsed('mgpsInspection', 'mgps_inspection', 'mgpsUnits')) { out.push(h1('MGPS Inspection')); out.push(unitSection('mgpsInspection', 'mgps_inspection', 'mgpsUnits')); }
-      mgpsTesting();
+      mgpsInspection(true);
+      mgpsTesting(true);
       spares();
       closing(false);
       const add = photosIn('additional');
@@ -401,7 +434,7 @@
         shown.forEach(({ uu, ui, tt }, si) => {
           const last = si === shown.length - 1;
           const TU = (k) => (R.isSplit(job, k) ? TX(k, ui) : (last ? TX(k, 0) : ''));
-          const sfx = iccpList.length > 1 ? ': ' + (uu.title || 'ICCP UNIT ' + (ui + 1)) : '';
+          const sfx = iccpList.length > 1 ? ' \u2013 ' + R.iccpPos(job, ui) : '';
           let started = false;
           const head = (cont) => {
             if (!started) { out.push(h1('ICCP System Testing' + sfx, si > 0)); started = true; }
@@ -460,12 +493,8 @@
           if (nz(TU('cofferdams'))) { out.push(h2(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(TU('cofferdams'))); }
         });
       }
-      if (inc.mgps && hasUnitText('mgpsInspection', 'mgpsUnits')) {
-        out.push(h1('MGPS Inspection'));
-        if (!isMulti('mgpsUnits') || !SPL('mgpsInspection')) out.push(blocks(TX('mgpsInspection', 0)));
-        else job.mgpsUnits.forEach((u, ui) => { if (String(TX('mgpsInspection', ui)).trim()) { out.push(h2(uTitle('mgpsUnits', ui))); out.push(blocks(TX('mgpsInspection', ui))); } });
-      }
-      mgpsTesting();
+      mgpsInspection(false);
+      mgpsTesting(false);
       const cp = tests.cellPlot;
       if (inc.iccp && cp && (cp.rows || []).some((r) => r.pOff || r.pOn || r.sOff || r.sOn)) {
         const el = cp.electrode || 'Zinc';

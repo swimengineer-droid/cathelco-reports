@@ -72,7 +72,9 @@
     const units = getP(S.job, base) || [];
     return units.map((u, ui) => `<div style="margin-bottom:12px"><div class="tbar"><input data-b="${base}.${ui}.title" value="${esc(u.title)}"><button class="btn red sm" data-act="delrow" data-p="${base}" data-i="${ui}">✕</button></div>
       <table class="ed">${(u.fields || []).map((f, fi) => `<tr><td style="width:38%">${inp(`${base}.${ui}.fields.${fi}.0`)}</td><td>${inp(`${base}.${ui}.fields.${fi}.1`, { list: 'dl-' + (f[0] || '').toLowerCase().replace(/[^a-z]/g, '') })}</td>${delBtn(`${base}.${ui}.fields`, fi)}</tr>`).join('')}</table>
-      <button class="btn ghost sm" data-act="addfield" data-p="${base}.${ui}.fields">+ Add line</button></div>`).join('') +
+      <button class="btn ghost sm" data-act="addfield" data-p="${base}.${ui}.fields">+ Add line</button>
+      ${base === 'iccpUnits' ? `<h3 style="margin:12px 0 4px">Hull equipment – ${esc(u.title || 'unit ' + (ui + 1))}</h3>${gridEditor(`${base}.${ui}.hull`, ['Anode / electrode no.', 'Equipment type', 'Size / material'], 3, { lists: [null, 'dl-eqtype', null] })}`
+        : base === 'mgpsUnits' ? `<h3 style="margin:12px 0 4px">Anodes – ${esc(u.title || 'unit ' + (ui + 1))}</h3>${gridEditor(`${base}.${ui}.anodes`, ['Anode no.', 'Equipment type'], 2, { lists: [null, 'dl-eqtype'] })}` : ''}</div>`).join('') +
       `<button class="btn ghost sm" data-act="addunit" data-p="${base}" data-label="${label}">+ Add ${label} unit</button>`;
   }
   const DATALISTS = `
@@ -109,7 +111,7 @@
     if (V.after && V.after[S.view === 'job' ? S.step : S.view]) V.after[S.view === 'job' ? S.step : S.view]();
   }
   async function openJob(id) {
-    S.job = await Store.get('jobs', id);
+    S.job = RC.migrate(await Store.get('jobs', id));
     S.view = 'job'; S.step = 'job'; S.lastDocx = null; S.signoffProposals = null; S.testTab = null;
     await loadThumbs();
     render(); window.scrollTo(0, 0);
@@ -182,11 +184,9 @@
     const j = S.job;
     const nUn = (j.unconfirmed || []).length;
     return `${nUn ? `<div class="warn warn"><b>${nUn} copied field(s) to check.</b> Tap "check me" on each, or edit it. <button class="btn sm" data-act="confirmall">Confirm all</button></div>` : ''}
-      ${j.include.iccp ? `<div class="card"><h2>ICCP units</h2>${kvEditor('iccpUnits', 'ICCP')}</div>
-      <div class="card"><h2>Hull equipment</h2>${gridEditor('hullEquipment', ['Anode / electrode no.', 'Equipment type', 'Size / material'], 3, { lists: [null, 'dl-eqtype', null] })}</div>
+      ${j.include.iccp ? `<div class="card"><h2>ICCP units and hull equipment</h2><p class="muted" style="margin-top:0">Each unit has its own hull equipment table – it appears directly under that unit in the System Description.</p>${kvEditor('iccpUnits', 'ICCP')}</div>
       <div class="card"><h2>Ancillary equipment</h2>${gridEditor('ancillary', ['Qty', 'Ancillary equipment'], 2)}<p class="muted">e.g. 1 × Shaft earthing assembly, 1 × Rudder stock bonding.</p></div>` : ''}
-      ${j.include.mgps ? `<div class="card"><h2>MGPS units</h2>${kvEditor('mgpsUnits', 'MGPS')}</div>
-      <div class="card"><h2>MGPS anodes</h2>${gridEditor('mgpsAnodes', ['Anode no.', 'Equipment type'], 2, { lists: [null, 'dl-eqtype'] })}</div>` : ''}
+      ${j.include.mgps ? `<div class="card"><h2>MGPS units and anodes</h2>${kvEditor('mgpsUnits', 'MGPS')}</div>` : ''}
       <div class="card"><h2>Spares used</h2>${gridEditor('spares', ['Qty', 'Description'], 2)}<p class="muted">Leave empty to omit the Spares Used section.</p></div>`;
   }
 

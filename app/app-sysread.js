@@ -114,7 +114,8 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     const content = [];
     for (const p of R.photos) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.b64 } });
     content.push({ type: 'text', text: (hint === 'mgpsUnits' ? 'These photos show ONE Cathelco MGPS (marine growth prevention) control panel: return it as the single entry in "mgpsUnits". '
-      : hint === 'iccpUnits' ? 'These photos show ONE Cathelco ICCP control unit: return it as the single entry in "iccpUnits". ' : '') + ASK });
+      : hint === 'iccpUnits' ? 'These photos show ONE Cathelco ICCP control unit: return it as the single entry in "iccpUnits". ' : '') +
+      (hint ? 'Fill "hullEquipment" / "mgpsAnodes" only if an equipment list, schedule or drawing is visible in the photos; otherwise return them as empty lists (never copy the example rows). ' : '') + ASK });
     const text = await AppStore.claude({ system: SYSTEM, content, maxTokens: 2500 });
     const s = text.indexOf('{'), e = text.lastIndexOf('}');
     if (s < 0) throw new Error('Claude did not return any details.');
@@ -128,7 +129,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
 
   // ---------- proposals ----------
   const clean = (v) => String(v == null ? '' : v).trim();
-  const DEFAULTS = (() => { const j = D.newJob('DD', {}); return { he: JSON.stringify(j.hullEquipment), an: JSON.stringify(j.mgpsAnodes) }; })();
+  const DEFAULTS = { he: JSON.stringify(D.newHull()), an: JSON.stringify(D.newAnodes()) };
   function isDefaultOrUnconfirmed(path, defJson) {
     const cur = getP(S.job, path) || [];
     const rows = cur.filter((r) => r.some((c) => clean(c)));
@@ -207,20 +208,40 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     }
     unitProps('iccpUnits', r.iccpUnits, ICCP_KEYS, 'ICCP');
     unitProps('mgpsUnits', r.mgpsUnits, MGPS_KEYS, 'MGPS');
-    const table = (key, rows, n, label, def) => {
+    // Hull equipment / MGPS anodes belong to one unit: the unit this photo was read for, else the unit the first plate goes to.
+    const unitOf = (kind) => {
+      if (R.unit && R.unit.kind === kind) return R.unit.ui;
+      const ti = ((R.targets || {})[kind] || [])[0];
+      return ti == null ? 0 : ti; // -1 = the new unit made when the plate lines are applied
+    };
+    const resolveUnit = (kind) => {
+      let i = unitOf(kind);
+      j[kind] = j[kind] || [];
+      if (i === -1) i = j[kind].length - 1;
+      if (i < 0 || !j[kind][i]) { j[kind].push({ title: `${kind === 'iccpUnits' ? 'ICCP' : 'MGPS'} UNIT ${j[kind].length + 1}`, fields: [] }); i = j[kind].length - 1; }
+      return i;
+    };
+    const table = (key, rows, n, label, def, kind, field) => {
       rows = (rows || []).map((x) => [].concat(x).slice(0, n).map(clean)).filter((x) => x.some(Boolean));
       if (!rows.length) return;
       while (rows.some((x) => x.length < n)) rows = rows.map((x) => x.concat(Array(n - x.length).fill('')));
-      const curRows = (j[key] || []).filter((x) => x.some((c) => clean(c)));
+      let path0 = key, uname = '';
+      if (kind) {
+        const ui = unitOf(kind), u = (j[kind] || [])[ui];
+        path0 = u ? `${kind}.${ui}.${field}` : null;
+        if ((j[kind] || []).length > 1 || !u) uname = u ? ` – ${u.title || 'unit ' + (ui + 1)}` : ' – new unit';
+      }
+      const curRows = path0 ? (getP(j, path0) || []).filter((x) => x.some((c) => clean(c))) : [];
       if (JSON.stringify(curRows) === JSON.stringify(rows)) return;
-      P.push({ label: `${label} (replace table)`, show: rows.map((x) => x.filter(Boolean).join(' · ')).join('  |  '), current: curRows.length ? `${curRows.length} row(s)` : '', on: isDefaultOrUnconfirmed(key, def), apply: () => {
-        j.unconfirmed = (j.unconfirmed || []).filter((u) => !u.startsWith(key + '.'));
-        j[key] = rows; rows.forEach((x, ri) => x.forEach((c, ci) => mark(`${key}.${ri}.${ci}`)));
+      P.push({ label: `${label}${uname} (replace table)`, show: rows.map((x) => x.filter(Boolean).join(' · ')).join('  |  '), current: curRows.length ? `${curRows.length} row(s)` : '', on: !path0 || isDefaultOrUnconfirmed(path0, def), apply: () => {
+        const path = kind ? `${kind}.${resolveUnit(kind)}.${field}` : key;
+        j.unconfirmed = (j.unconfirmed || []).filter((u) => !u.startsWith(path + '.'));
+        setP(j, path, rows); rows.forEach((x, ri) => x.forEach((c, ci) => mark(`${path}.${ri}.${ci}`)));
       } });
     };
-    table('hullEquipment', r.hullEquipment, 3, 'Hull equipment', DEFAULTS.he);
+    table(null, r.hullEquipment, 3, 'Hull equipment', DEFAULTS.he, 'iccpUnits', 'hull');
     table('ancillary', r.ancillary, 2, 'Ancillary equipment');
-    table('mgpsAnodes', r.mgpsAnodes, 2, 'MGPS anodes', DEFAULTS.an);
+    table(null, r.mgpsAnodes, 2, 'MGPS anodes', DEFAULTS.an, 'mgpsUnits', 'anodes');
     return P;
   }
   function mark(p) { S.job.unconfirmed = S.job.unconfirmed || []; if (!S.job.unconfirmed.includes(p)) S.job.unconfirmed.push(p); }
@@ -251,6 +272,9 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
       let u = pick(r[kind]);
       if (!u) { const o = pick(r[other]); if (o) { u = { _extras: o._extras || [] }; for (const k of keys) if (o[k]) u[k] = o[k]; } }
       R.result = { [kind]: u ? [u] : [], uncertain: r.uncertain || [] };
+      // this unit's own equipment table, if the photo shows one
+      if (kind === 'iccpUnits' && (r.hullEquipment || []).length) R.result.hullEquipment = r.hullEquipment;
+      if (kind === 'mgpsUnits' && (r.mgpsAnodes || []).length) R.result.mgpsAnodes = r.mgpsAnodes;
       R.targets = { iccpUnits: [], mgpsUnits: [] }; R.targets[kind] = [ui];
       R.props = buildProps(R.result);
       R.photos = [];

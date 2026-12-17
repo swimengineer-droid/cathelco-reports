@@ -133,7 +133,7 @@
   $('#importInput').onchange = (e) => e.target.files[0] && importBackup(e.target.files[0]);
 
   // ---------- helpers for test pre-fill ----------
-  const heRows = () => (S.job.hullEquipment || []).filter((r) => r[0]);
+  const heRows = () => { const [k, i] = (S.testTab || 'iccp:0').split(':'); const u = (S.job.iccpUnits || [])[k === 'iccp' ? +i : 0] || {}; return (u.hull || []).filter((r) => r[0]); };
   const isRef = (l) => /ref|electrode|cell/i.test(l || '');
   function anodeNums() { return heRows().filter((r) => !isRef(r[0]) && /anode/i.test(r[0])).flatMap((r) => ST.countFromLabel(r[0])); }
   function refNums() { return heRows().filter((r) => isRef(r[0])).flatMap((r) => ST.countFromLabel(r[0])); }
@@ -186,6 +186,7 @@
       const keys = ['iccpUnits', 'hullEquipment', 'ancillary', 'mgpsUnits', 'mgpsAnodes'];
       for (const k of keys) j[k] = JSON.parse(JSON.stringify(v[k] || []));
       j.include = { ...(v.include || j.include) };
+      ReportCore.migrate(j);
       const un = copiedPaths(j);
       if (!j.vessel.imo && v.imo) { j.vessel.imo = v.imo; un.push('vessel.imo'); }
       if (!j.cover.customer && v.customer) { j.cover.customer = v.customer; un.push('cover.customer'); }
@@ -222,7 +223,7 @@
     addunit(b) {
       const a = getP(S.job, b.dataset.p);
       const iccp = b.dataset.label === 'ICCP';
-      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']] });
+      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']], ...(iccp ? { hull: D.newHull() } : { anodes: D.newAnodes() }) });
       save(); render();
     },
     testtab(b) { S.testTab = b.dataset.tab; render(); },
@@ -324,6 +325,12 @@
       if (cur.includes(x)) return toast('Already in the text.');
       S.job.text[key] = (cur ? cur + '\n' : '') + x; save(); render();
     },
+    insptext(b) {
+      const p = b.dataset.p, x = D.MGPS_INSP_TEXT[b.dataset.k][+b.dataset.i];
+      const cur = String(getP(S.job, p) || '').trim();
+      if (cur.includes(x)) return toast('Already in the text.');
+      setP(S.job, p, (cur ? cur + '\n' : '') + x); save(); render();
+    },
     setval(b) { setP(S.job, b.dataset.p, b.dataset.v); confirmPath(b.dataset.p); save(); render(); },
     stdrec(b) {
       const r = D.STANDARD_RECS(+(A.settings().recWeeks || 4))[+b.dataset.i];
@@ -420,7 +427,7 @@
         const bin = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
         await Store.put('photos', { id: p.id, w: p.w, h: p.h, thumb: p.thumb, blob: new Blob([bin], { type: 'image/jpeg' }) });
       }
-      for (const j of d.jobs || []) await Store.put('jobs', j);
+      for (const j of d.jobs || []) await Store.put('jobs', ReportCore.migrate(j));
       for (const v of d.vessels || []) await Store.put('vessels', v);
       toast(`Imported ${(d.jobs || []).length} job(s).`);
     });

@@ -7,7 +7,7 @@
 
   // ---------- PHOTOS ----------
   function sectionsFor(job) {
-    return D.PHOTO_SECTIONS[job.type].filter((s) => (job.include.iccp || !['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing', 'cellplot'].includes(s.key)) && (job.include.mgps || !['mgps_unit', 'mgps_inspection'].includes(s.key)));
+    return D.PHOTO_SECTIONS[job.type].filter((s) => (job.include.iccp || !['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing', 'cellplot'].includes(s.key)) && (job.include.mgps || !['mgps_unit', 'mgps_inspection', 'mgps_tests'].includes(s.key)));
   }
   function photoCard(p, idx, secs, units) {
     const sec = secs.find((s) => s.key === p.section) || { titles: [] };
@@ -22,7 +22,7 @@
       <button class="btn ghost sm" data-act="polishcap" data-i="${idx}">✨</button><button class="btn red sm" data-act="delphoto" data-i="${idx}">🗑</button></div></div></div>`;
   }
   const ICCP_SECS = ['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'];
-  const MGPS_SECS = ['mgps_unit', 'mgps_inspection'];
+  const MGPS_SECS = ['mgps_unit', 'mgps_inspection', 'mgps_tests'];
   const unitKind = (sec) => (ICCP_SECS.includes(sec) ? 'iccpUnits' : MGPS_SECS.includes(sec) ? 'mgpsUnits' : null);
   function unitsFor(job, sec) { const k = unitKind(sec); return k ? job[k] || [] : []; }
   function unitLabel(u, i) {
@@ -73,15 +73,15 @@
   function unitTests(j, i) {
     if (!i) return j.tests;
     j.tests.more = j.tests.more || [];
-    if (!j.tests.more[i - 1]) { const n = D.newTests(j.type); delete n.cellPlot; j.tests.more[i - 1] = n; }
+    if (!j.tests.more[i - 1]) { const n = D.newTests(j.type); delete n.cellPlot; if (n.undocking) n.undocking[0].group = RC.iccpPos(j, i).toUpperCase(); j.tests.more[i - 1] = n; }
     return j.tests.more[i - 1];
   }
   const baseOf = (i) => (i ? `tests.more.${i - 1}` : 'tests');
   function mgpsTests(j, i) {
     j.tests.mgps = j.tests.mgps || [];
     if (!j.tests.mgps[i]) {
-      const an = (j.mgpsAnodes || []).filter((r) => r[0]).flatMap((r) => { const m = /^(.*?)(\d+)\s*[\u2013-]\s*(\d+)\s*$/.exec(r[0]); return m ? Array.from({ length: +m[3] - +m[2] + 1 }, (_, k) => `${m[1].trim()} ${+m[2] + k}`) : [r[0]]; });
-      j.tests.mgps[i] = { voltage: '', anodes: (an.length ? an : ['MG 1', 'MG 2', 'TC 1', 'TC 2']).map((n) => ({ n, set: '', disp: '', meas: '' })) };
+      const an = (((j.mgpsUnits || [])[i] || {}).anodes || j.mgpsAnodes || []).filter((r) => r[0]).flatMap((r) => { const m = /^(.*?)(\d+)\s*[\u2013-]\s*(\d+)\s*$/.exec(r[0]); return m ? Array.from({ length: +m[3] - +m[2] + 1 }, (_, k) => `${m[1].trim()} ${+m[2] + k}`) : [r[0]]; });
+      j.tests.mgps[i] = { insp: {}, voltage: '', anodes: (an.length ? an : ['MG 1', 'MG 2', 'TC 1', 'TC 2']).map((n) => ({ n, set: '', disp: '', meas: '' })) };
     }
     return j.tests.mgps[i];
   }
@@ -94,16 +94,33 @@
   }
   /** Test values of the unit selected on the Tests page (used by the fill buttons). */
   function curTests() { const { id } = curTab(); const [k, i] = (id || 'iccp:0').split(':'); return k === 'iccp' ? unitTests(S.job, +i) : mgpsTests(S.job, +i); }
+  /** Short button labels; sentences that start the same show where they differ. */
+  function chipLabels(list) {
+    const short = (x) => (x.length > 48 ? x.slice(0, 46) + '…' : x);
+    const labs = list.map(short);
+    return list.map((x, i) => {
+      if (labs.filter((l) => l === labs[i]).length < 2) return labs[i];
+      const other = list.find((y, j) => j !== i && short(y) === labs[i]);
+      let d = 0; while (d < x.length && x[d] === other[d]) d++;
+      d = Math.max(0, x.lastIndexOf(' ', d - 1));
+      return x.slice(0, Math.max(8, x.lastIndexOf(' ', 20))).trim() + ' …' + (x.length - d > 40 ? x.slice(d, d + 38) + '…' : x.slice(d));
+    });
+  }
   function mgpsTestsHtml(i) {
     const j = S.job, m = mgpsTests(j, i), B = `tests.mgps.${i}`;
     const bad = (r) => { const d = RC.parseReading(r.disp).num, x = RC.parseReading(r.meas).num; return d != null && x != null && Math.abs(d - x) > 0.5; };
-    return `<div class="card"><h2>MGPS output voltage test</h2><p class="muted" style="margin-top:0">Voltage from each anode cable to ground (normally 12 V).</p>
+    m.insp = m.insp || {};
+    const insp = `<div class="card"><h2>MGPS inspection</h2><p class="muted" style="margin-top:0">Each item becomes a sub-heading under "MGPS Inspection" in the report. Leave an item empty to leave it out.</p>
+      ${RC.MGPS_INSP.map(([k, lab]) => `<label class="f"><span>${esc(lab)}</span><textarea data-b="${B}.insp.${k}" rows="2">${esc(m.insp[k] || '')}</textarea></label>
+      <div class="chips">${chipLabels(D.MGPS_INSP_TEXT[k] || []).map((lab, xi) => `<button class="chip" data-act="insptext" data-p="${B}.insp.${k}" data-k="${k}" data-i="${xi}">+ ${esc(lab)}</button>`).join('')}</div>`).join('')}
+      <p class="muted">Other comments go in "MGPS inspection – other comments" on the Text page.</p></div>`;
+    return insp + `<div class="card"><h2>MGPS output voltage test</h2><p class="muted" style="margin-top:0">Voltage from each anode cable to ground (normally 12 V).</p>
       <table class="ed"><tr><th>Measured voltage</th></tr><tr>${uin(B + '.voltage', 'V', { ph: '12' })}</tr></table></div>
       <div class="card"><h2>MGPS current output</h2><p class="muted" style="margin-top:0">Displayed current must match the measured current at each anode (± 0.5 A).</p>
       <table class="ed"><tr><th>Anode</th><th>Setting</th><th>Displayed</th><th>Measured</th><th></th></tr>
       ${m.anodes.map((r, ri) => `<tr><td style="width:24%">${inp(`${B}.anodes.${ri}.n`)}</td>${uin(`${B}.anodes.${ri}.set`, 'A')}${uin(`${B}.anodes.${ri}.disp`, 'A')}<td class="${bad(r) ? 'bad' : ''}"><div class="unit"><input data-b="${B}.anodes.${ri}.meas" value="${esc(r.meas)}" inputmode="decimal"><em>A</em></div></td>${delBtn(B + '.anodes', ri)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addobj" data-p="${B}.anodes" data-tpl='{"n":"","set":"","disp":"","meas":""}'>+ Anode</button>
-      <p class="muted">Comments go in "MGPS testing" on the Text page.</p></div>`;
+      <p class="muted">Comments go in "MGPS output tests – comments" on the Text page.</p></div>`;
   }
   function stepTests() {
     const j = S.job;

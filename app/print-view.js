@@ -35,16 +35,17 @@
   #print .ideal{background:#E3F3E6}#print .bad{background:#FBE4E4}
   #print .prow{display:flex;border:.5pt solid #C9D4E2;margin:0 0 10pt;break-inside:avoid}
   #print .prow .ph{width:44%;padding:5pt 6pt;display:flex;align-items:center;justify-content:center;border-right:.5pt solid #C9D4E2}
-  #print .prow .ph img{max-width:51.6mm;max-height:68.8mm}
+  #print .prow .ph img{width:51.6mm;height:68.8mm;object-fit:cover}
   #print .prow .cap{flex:1;border-left:2.2pt solid #3E8ED0;padding:8pt 10pt;font-size:9.5pt}
   #print .prow .cap b{display:block;color:#0B2A5B;font-size:10pt;margin-bottom:5pt}
   #print .prow .cap p{margin:0 0 5pt}
   #print .note{background:#EEF3F9;border-left:3pt solid #3E8ED0;padding:7pt 12pt;margin:0 0 10pt;font-size:9.5pt}
   #print .ol{font-style:italic;color:#5F6B7A;font-size:8.5pt;margin:-6pt 0 7pt}
-  #print .grid{display:grid;grid-template-columns:1fr 1fr;gap:6pt 0;break-inside:avoid;margin-bottom:8pt}
-  #print .grid figure,#print .wide{margin:0;text-align:center;padding:6pt}
-  #print .grid img{max-width:59.8mm;max-height:79.6mm}
-  #print .wide img{max-width:150mm;max-height:100mm}
+  #print table.idx{width:100%;border-collapse:collapse}
+  #print table.idx tr{break-inside:avoid}
+  #print table.idx td{width:50%;text-align:center;vertical-align:top;padding:7pt 6pt}
+  #print table.idx img{width:59.8mm;height:79.6mm;object-fit:cover}
+  #print .lead{font-weight:bold;color:#0B2A5B;margin:6pt 0 3pt;break-after:avoid}
   #print figcaption{font-weight:bold;color:#0B2A5B;font-size:9pt;margin-top:4pt}
   #print figcaption span{color:#3E8ED0}
   #print .cover-img{text-align:center;margin-top:14pt}#print .cover-img img{max-width:159mm;max-height:116mm}`;
@@ -77,13 +78,16 @@
     return `<table class="t">${title ? `<tr class="bar"><td colspan="${n}">${esc(title)}</td></tr>` : ''}${headers ? `<tr>${headers.map((h, i) => cell(h, i, 'th')).join('')}</tr>` : ''}${rows.map((r) => `<tr>${r.map((v, i) => cell(v, i)).join('')}</tr>`).join('')}</table>`;
   }
 
-  function html(job, urls) {
+  function html(job0, urls) {
     const R = g.ReportCore;
+    const job = R.migrate(JSON.parse(JSON.stringify(job0)));
+    const SEC_ORDER = ((g.AppData && g.AppData.PHOTO_SECTIONS && g.AppData.PHOTO_SECTIONS[job.type]) || []).map((x) => x.key);
+    job.photos = R.orderPhotos(job, job.photos || [], SEC_ORDER);
     const t = job.text || {}, tests = job.tests || {}, inc = job.include || { iccp: true, mgps: true }, cov = job.cover || {};
-    const UNIT_KIND = (sec) => (['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'].includes(sec) ? 'iccpUnits' : ['mgps_unit', 'mgps_inspection'].includes(sec) ? 'mgpsUnits' : null);
+    const UNIT_KIND = (sec) => (['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'].includes(sec) ? 'iccpUnits' : ['mgps_unit', 'mgps_inspection', 'mgps_tests'].includes(sec) ? 'mgpsUnits' : null);
     const unitsOf = (sec) => { const k = UNIT_KIND(sec); return k ? (job[k] || []) : []; };
     const unitIdx = (p) => Math.min(p.unit || 0, Math.max(0, unitsOf(p.section).length - 1));
-    const unitName = (sec, i) => { const u = unitsOf(sec)[i] || {}; const loc = clean(((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1]); return (u.title || 'Unit ' + (i + 1)) + (loc ? ' \u2013 ' + loc : ''); };
+    const unitName = (sec, i) => { if (UNIT_KIND(sec) === 'iccpUnits') return R.iccpLabel(job, i); const u = unitsOf(sec)[i] || {}; const loc = clean(((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1]); return (u.title || 'Unit ' + (i + 1)) + (loc ? ' \u2013 ' + loc : ''); };
     const clean = (v) => String(v == null ? '' : v).trim();
     const ph = (sec) => (job.photos || []).filter((p) => p.section === sec && urls[p.id]);
     const prow = (p) => `<div class="prow"><div class="ph"><img src="${urls[p.id].url}"></div><div class="cap"><b>${esc(p.title)}</b>${String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => `<p>${rich(s)}</p>`).join('')}</div></div>`;
@@ -92,11 +96,11 @@
       if (units.length < 2) return list.map(prow).join('');
       return units.map((u, ui) => { const mine = list.filter((p) => unitIdx(p) === ui); return mine.length ? `<h2>${esc(unitName(sec, ui))}</h2>` + mine.map(prow).join('') : ''; }).join('');
     };
-    const idxTitle = (p) => (unitsOf(p.section).length > 1 ? `${p.title || p.caption || ''} \u2013 ${unitsOf(p.section)[unitIdx(p)].title || 'Unit ' + (unitIdx(p) + 1)}` : (p.title || p.caption || ''));
+    const idxTitle = (p) => (unitsOf(p.section).length > 1 ? `${p.title || p.caption || ''} \u2013 ${UNIT_KIND(p.section) === 'iccpUnits' ? R.iccpPos(job, unitIdx(p)) : unitsOf(p.section)[unitIdx(p)].title || 'Unit ' + (unitIdx(p) + 1)}` : (p.title || p.caption || ''));
     const noteAfter = (k) => (t[k + 'Note'] ? note(t[k + 'Note'].replace(/^note:\s*/i, '')) : '');
     const TX = (key, ui) => (ui ? t[`${key}@${ui}`] : t[key]) || '';
     const isMulti = (kind) => (job[kind] || []).length > 1;
-    const uTitle = (kind, ui) => ((job[kind] || [])[ui] || {}).title || (kind === 'iccpUnits' ? 'ICCP' : 'MGPS') + ' UNIT ' + (ui + 1);
+    const uTitle = (kind, ui) => (kind === 'iccpUnits' ? R.iccpLabel(job, ui) : ((job[kind] || [])[ui] || {}).title || 'MGPS UNIT ' + (ui + 1));
     const noteU = (k, ui) => (TX(k + 'Note', ui) ? note(TX(k + 'Note', ui).replace(/^note:\s*/i, '')) : '');
     const hasUnitText = (key, kind) => (job[kind] && job[kind].length ? job[kind] : [{}]).some((_, ui) => String(TX(key, ui)).trim());
     const SPL = (key) => R.isSplit(job, key);
@@ -120,15 +124,29 @@
     o += kv(null, [['Vessel', String((job.vessel || {}).name || '').toUpperCase()], ['Customer', cov.customer], ['Systems', cov.systems], ['Engineer', cov.engineer], ['Date of visit', R.formatDateRange(job.dateStart, job.dateEnd)], ['Location', cov.location], ['Attendance type', cov.attendanceType], ['Your reference', cov.yourRef], ['CA reference', cov.caRef]].filter(([, v]) => v && String(v).trim()));
     if (job.vesselPhotoId && urls[job.vesselPhotoId]) o += `<div class="cover-img"><img src="${urls[job.vesselPhotoId].url}"></div>`;
 
-    const units = (us) => (us || []).map((u) => kv(u.title, R.unitFields(u.fields))).join('');
     const keep = (html) => { const i = html.indexOf('</table>'); return i < 0 ? html : `<div class="keep">${html.slice(0, i + 8)}</div>${html.slice(i + 8)}`; };
-    const iccpDesc = (pb) => { if (!inc.iccp) return; o += keep(h1('ICCP: System Description', pb) + `<p>${(job.iccpUnits || []).length > 1 ? 'The ICCP systems comprise' : 'The ICCP system comprises'} the following equipment:</p>` + units(job.iccpUnits));
-      const he = (job.hullEquipment || []).filter((r) => r[0]); if (he.length) o += dt('HULL EQUIPMENT', ['Anode / electrode no.', 'Equipment type', 'Size / material'], he.map((r) => r.map((c) => R.tidyUnits(c))));
+    /** One block per unit: unit table + its own equipment table (kept together), then its control-unit photos / text. */
+    const descUnits = (kind, key, sec, eqTable, intro) => {
+      const us = job[kind] || [], multi = us.length > 1, split = multi && SPL(key);
+      us.forEach((u, ui) => {
+        o += `<div class="keep">${ui === 0 ? intro : ''}${kv(R.descTitle(job, kind, ui), R.unitFields(u.fields))}${eqTable(u)}</div>`;
+        const mine = ph(sec).filter((p) => !multi || unitIdx(p) === ui);
+        if (split) o += blocks(TX(key, ui));
+        o += mine.map(prow).join('');
+        if (split) o += noteU(key, ui);
+      });
+      if (!us.length) o += intro;
+      return split;
+    };
+    const iccpDesc = (pb) => { if (!inc.iccp) return;
+      const intro = h1('ICCP: System Description', pb) + `<p>${(job.iccpUnits || []).length > 1 ? 'The ICCP systems comprise' : 'The ICCP system comprises'} the following equipment:</p>`;
+      const split = descUnits('iccpUnits', 'iccpDesc', 'iccp_unit', (u) => { const he = (u.hull || []).filter((r) => r[0]); return he.length ? dt('HULL EQUIPMENT', ['Anode / electrode no.', 'Equipment type', 'Size / material'], he.map((r) => r.map((c) => R.tidyUnits(c)))) : ''; }, intro);
       const an = (job.ancillary || []).filter((r) => r[1]); if (an.length) o += dt('ANCILLARY EQUIPMENT', ['Qty', 'Ancillary equipment'], an);
-      o += unitSection('iccpDesc', 'iccp_unit', 'iccpUnits'); };
-    const mgpsDesc = () => { if (!inc.mgps) return; o += keep(h1('MGPS: System Description') + '<p>The MGPS comprises the following equipment:</p>' + units(job.mgpsUnits));
-      const an = (job.mgpsAnodes || []).filter((r) => r[0]); if (an.length) o += dt('MGPS ANODES', ['Anode no.', 'Equipment type'], an.map((r) => r.map((c) => R.tidyUnits(c))));
-      o += unitSection('mgpsDesc', 'mgps_unit', 'mgpsUnits'); };
+      if (!split) o += blocks(TX('iccpDesc', 0)) + noteU('iccpDesc', 0); };
+    const mgpsDesc = () => { if (!inc.mgps) return;
+      const intro = h1('MGPS: System Description') + '<p>The MGPS comprises the following equipment:</p>';
+      const split = descUnits('mgpsUnits', 'mgpsDesc', 'mgps_unit', (u) => { const an = (u.anodes || []).filter((r) => r[0]); return an.length ? dt('MGPS ANODES', ['Anode no.', 'Equipment type'], an.map((r) => r.map((c) => R.tidyUnits(c)))) : ''; }, intro);
+      if (!split) o += blocks(TX('mgpsDesc', 0)) + noteU('mgpsDesc', 0); };
     const findings = () => { o += h1('Findings on Arrival') + blocks(t.findings);
       for (const [on, kind, key, lab] of [[inc.iccp, 'iccpUnits', 'findingsIccp', 'ICCP'], [inc.mgps, 'mgpsUnits', 'findingsMgps', 'MGPS']]) {
         if (!on) continue;
@@ -136,28 +154,52 @@
         job[kind].forEach((u, ui) => { if (String(TX(key, ui)).trim()) o += `<h2>${esc(uTitle(kind, ui))}</h2>` + blocks(TX(key, ui)); });
       }
       o += blocks(t.findingsOther); };
-    const mgpsTesting = () => {
+    const nzs = (v) => String(v == null ? '' : v).trim() !== '';
+    const mgList = () => ((job.mgpsUnits && job.mgpsUnits.length) ? job.mgpsUnits : [{}]);
+    const mgpsInspection = (withPhotos) => {
       if (!inc.mgps) return;
-      const mus = (job.mgpsUnits && job.mgpsUnits.length) ? job.mgpsUnits : [{}];
-      const list = mus.map((uu, ui) => ({ uu, ui, m: (tests.mgps || [])[ui] })).filter(({ m, ui }) => String(SPL('mgpsTesting') ? TX('mgpsTesting', ui) : (ui === 0 ? TX('mgpsTesting', 0) : '')).trim() || (m && (String(m.voltage || '').trim() || (m.anodes || []).some((r) => [r.set, r.disp, r.meas].some((v) => String(v || '').trim())))));
+      const mus = mgList(), multi = mus.length > 1, split = multi && SPL('mgpsInspection');
+      const units = mus.map((uu, ui) => {
+        const insp = (((tests.mgps || [])[ui] || {}).insp) || {};
+        return { uu, ui, items: R.MGPS_INSP.filter(([k]) => nzs(insp[k])).map(([k, lab]) => [lab, insp[k]]), txt: split ? TX('mgpsInspection', ui) : '', mine: withPhotos ? ph('mgps_inspection').filter((p) => !multi || unitIdx(p) === ui) : [] };
+      });
+      const combined = !split ? TX('mgpsInspection', 0) : '';
+      if (!units.some((x) => x.items.length || nzs(x.txt) || x.mine.length) && !nzs(combined)) return;
+      o += h1('MGPS Inspection');
+      units.forEach(({ uu, ui, items, txt, mine }) => {
+        if (!items.length && !nzs(txt) && !mine.length) return;
+        if (multi) o += `<h2>${esc(uu.title || 'MGPS UNIT ' + (ui + 1))}</h2>`;
+        items.forEach(([lab, v]) => { o += (multi ? `<p class="lead">${esc(lab)}</p>` : `<h2>${esc(lab)}</h2>`) + blocks(v); });
+        o += blocks(txt) + mine.map(prow).join('');
+        if (split) o += noteU('mgpsInspection', ui);
+      });
+      o += blocks(combined);
+      if (!split) o += noteU('mgpsInspection', 0);
+    };
+    const mgpsTesting = (withPhotos) => {
+      if (!inc.mgps) return;
+      const mus = mgList(), multi = mus.length > 1, split = SPL('mgpsTesting');
+      const list = mus.map((uu, ui) => ({ uu, ui, m: (tests.mgps || [])[ui] || {}, mine: withPhotos ? ph('mgps_tests').filter((p) => !multi || unitIdx(p) === ui) : [] }))
+        .filter(({ m, ui, mine }) => mine.length || nzs(split ? TX('mgpsTesting', ui) : (ui === 0 ? TX('mgpsTesting', 0) : '')) || nzs(m.voltage) || (m.anodes || []).some((r) => [r.set, r.disp, r.meas].some(nzs)));
       if (!list.length) return;
-      o += h1('MGPS System Testing');
-      list.forEach(({ uu, ui, m }) => {
-        if (mus.length > 1) o += `<h2>${esc(uu.title || 'MGPS UNIT ' + (ui + 1))}</h2>`;
-        m = m || {};
-        if (String(m.voltage || '').trim()) o += `<h2>Output voltage test</h2><p>The anodes were tested in turn to check the output voltage from the control panel. A voltage of ${esc(R.withUnit(m.voltage, 'V'))} was recorded from each anode cable to ground.</p>`;
-        const rows = (m.anodes || []).filter((r) => r.n && [r.set, r.disp, r.meas].some((v) => String(v || '').trim()));
+      o += h1('MGPS Output Tests');
+      list.forEach(({ uu, ui, m, mine }) => {
+        if (multi) o += `<h2>${esc(uu.title || 'MGPS UNIT ' + (ui + 1))}</h2>`;
+        const sub = (x) => (multi ? `<p class="lead">${esc(x)}</p>` : `<h2>${esc(x)}</h2>`);
+        if (nzs(m.voltage)) o += sub('Output voltage test') + `<p>The anodes were tested in turn to check the output voltage from the control panel. A voltage of ${esc(R.withUnit(m.voltage, 'V'))} was recorded from each anode cable to ground.</p>`;
+        const rows = (m.anodes || []).filter((r) => r.n && [r.set, r.disp, r.meas].some(nzs));
         if (rows.length) {
           const off = (r) => { const d = R.parseReading(r.disp).num, x = R.parseReading(r.meas).num; return d != null && x != null && Math.abs(d - x) > 0.5; };
-          o += '<h2>Current output</h2><p>Each anode terminal within the control panel was tested in turn to check that the current displayed on the panel matches the actual current output.</p>' +
+          o += sub('Current output') + '<p class="kn">Each anode terminal within the control panel was tested in turn to check that the current displayed on the panel matches the actual current output.</p>' +
             dt(null, ['Anode', 'Setting', 'Displayed', 'Measured'], rows.map((r) => [r.n, R.withUnit(r.set, 'A'), R.withUnit(r.disp, 'A'), { t: R.withUnit(r.meas, 'A'), red: off(r) }]));
           const bad = rows.filter(off), both = rows.filter((r) => R.parseReading(r.disp).num != null && R.parseReading(r.meas).num != null);
           if (bad.length) o += `<p>The displayed current did not match the measured current (\u00b1 0.5 A) at ${esc(bad.map((r) => r.n).join(', '))}.</p>`;
           else if (both.length) o += '<p>All anodes\u2019 displayed current output matched the measured current output (\u00b1 0.5 A).</p>';
         }
-        if (SPL('mgpsTesting')) o += blocks(TX('mgpsTesting', ui));
+        if (split) o += blocks(TX('mgpsTesting', ui));
+        o += mine.map(prow).join('');
       });
-      if (!SPL('mgpsTesting')) o += blocks(TX('mgpsTesting', 0));
+      if (!split) o += blocks(TX('mgpsTesting', 0));
     };
     const spares = () => { const sp = (job.spares || []).filter((r) => r[1]); if (sp.length) o += h1('Spares Used') + dt('SPARES USED', ['Qty', 'Description'], sp); };
     const closing = (pb) => { o += h1('Conclusion', pb) + blocks(t.conclusion) + h1('Recommendations') + blocks(t.recommendations) + `<p style="margin-top:8pt">Please contact <b class="nv">service@cathelco.com</b> for any further spares or service.</p>`; };
@@ -178,7 +220,7 @@
             const mine = multi ? ph('undocking').filter((p) => unitIdx(p) === ui) : ph('undocking');
             const ut = SPL('undocking') ? TX('undocking', ui) : '';
             if (!g.length && !String(ut).trim() && !mine.length) return;
-            if (multi) o += `<h2>${esc(uu.title || 'ICCP UNIT ' + (ui + 1))}</h2>`;
+            if (multi) o += `<h2>${esc(R.iccpLabel(job, ui))}</h2>`;
             g.forEach((gr) => { o += dt(gr.group || 'RESULTS', ['Anode / electrode no.', 'Equipment type', 'Resistance'], gr.rows.map((r) => [r.no, r.type || 'N/A', res(r.no, r.type, r.value)])); });
             if (g.length) o += '<p class="ol">O.L. = reading above meter range.</p>';
             o += blocks(ut) + mine.map(prow).join('');
@@ -187,8 +229,8 @@
         }
       }
       mgpsDesc();
-      if (inc.mgps && sectionUsed('mgpsInspection', 'mgps_inspection', 'mgpsUnits')) o += h1('MGPS Inspection') + unitSection('mgpsInspection', 'mgps_inspection', 'mgpsUnits');
-      mgpsTesting();
+      mgpsInspection(true);
+      mgpsTesting(true);
       spares(); closing(false);
       const add = ph('additional'); if (add.length) o += h1('Additional Pictures', true) + add.map(prow).join('');
     } else {
@@ -204,7 +246,7 @@
         shown.forEach(({ uu, ui, tt }, si) => {
           const last = si === shown.length - 1;
           const TU = (k) => (SPL(k) ? TX(k, ui) : (last ? TX(k, 0) : ''));
-          const sfx = iccpList.length > 1 ? ': ' + (uu.title || 'ICCP UNIT ' + (ui + 1)) : '';
+          const sfx = iccpList.length > 1 ? ' \u2013 ' + R.iccpPos(job, ui) : '';
           let started = false;
           const head = (cont) => {
             if (!started) { o += h1('ICCP System Testing' + sfx, si > 0); started = true; }
@@ -237,12 +279,8 @@
           if (nz(TU('cofferdams'))) o += `<h2>${esc(job.cofferdamTitle || 'Cofferdams')}</h2>` + blocks(TU('cofferdams'));
         });
       }
-      if (inc.mgps && hasUnitText('mgpsInspection', 'mgpsUnits')) {
-        o += h1('MGPS Inspection');
-        if (!isMulti('mgpsUnits') || !SPL('mgpsInspection')) o += blocks(TX('mgpsInspection', 0));
-        else job.mgpsUnits.forEach((u, ui) => { if (String(TX('mgpsInspection', ui)).trim()) o += `<h2>${esc(uTitle('mgpsUnits', ui))}</h2>` + blocks(TX('mgpsInspection', ui)); });
-      }
-      mgpsTesting();
+      mgpsInspection(false);
+      mgpsTesting(false);
       const cp = tests.cellPlot;
       if (inc.iccp && cp && (cp.rows || []).some((r) => r.pOff || r.pOn || r.sOff || r.sOn)) {
         const el = cp.electrode || 'Zinc', L = R.CELL_LEVELS[el] || R.CELL_LEVELS.Zinc;
@@ -254,14 +292,10 @@
       const idx = (job.photos || []).filter((p) => !['iccp_unit', 'mgps_unit'].includes(p.section) && urls[p.id]);
       if (idx.length) {
         o += h1('Photograph Index', true);
-        let n = 0, grid = [];
-        const flush = () => { if (grid.length) { o += `<div class="grid">${grid.join('')}</div>`; grid = []; } };
-        for (const p of idx) {
-          n++;
-          const fig = `<img src="${urls[p.id].url}"><figcaption><span>${n}.</span>&nbsp; ${esc(idxTitle(p))}</figcaption>`;
-          if (urls[p.id].w > urls[p.id].h * 1.15) { flush(); o += `<figure class="wide">${fig}</figure>`; } else { grid.push(`<figure>${fig}</figure>`); if (grid.length === 4) flush(); }
-        }
-        flush();
+        const fig = (p, n) => `<td><img src="${urls[p.id].url}"><figcaption><span>${n}.</span>&nbsp; ${esc(idxTitle(p))}</figcaption></td>`;
+        let rows = '';
+        for (let k = 0; k < idx.length; k += 2) rows += `<tr>${fig(idx[k], k + 1)}${idx[k + 1] ? fig(idx[k + 1], k + 2) : '<td></td>'}</tr>`;
+        o += `<table class="idx">${rows}</table>`;
       }
     }
     return `<style>${CSS}</style><table class="page"><thead><tr><td><img src="logo.png" alt="Cathelco"></td></tr></thead><tfoot><tr><td><img src="footer.png" alt=""></td></tr></tfoot><tbody><tr><td><div class="body">${o}</div></td></tr></tbody></table>`;

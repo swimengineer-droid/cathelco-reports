@@ -1,6 +1,6 @@
 /* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
 (function (g) {
-  g.APP_VERSION = '1.6.1';
+  g.APP_VERSION = '1.7.0';
   const N = '–';
 
   const JOB_TYPES = {
@@ -20,15 +20,17 @@
       { key: 'undocking', label: 'Undocking tests', hint: 'Meter readings on the hull equipment cables', titles: ['Resistance checks', 'Insulation test'] },
       { key: 'mgps_unit', label: 'MGPS control unit', hint: 'Panel, settings, terminations', titles: ['MGPS Control Unit'] },
       { key: 'mgps_inspection', label: 'MGPS inspection', hint: 'Anodes in sea chests / strainers', titles: ['Port main engine', 'Starboard main engine', 'Sea chest anodes', 'Strainer anodes'] },
+      { key: 'mgps_tests', label: 'MGPS output tests', hint: 'Meter on anode cables, panel display', titles: ['MGPS output voltage test', 'MGPS current output checks', 'MGPS display settings'] },
       { key: 'additional', label: 'Additional pictures', hint: 'Anything else, with your own caption', titles: [] },
     ],
     RCV: [
       { key: 'iccp_unit', label: 'ICCP control unit', hint: 'Shown in the System Description', titles: ['ICCP Control Unit'] },
       { key: 'mgps_unit', label: 'MGPS control unit', hint: 'Shown in the System Description', titles: ['MGPS Control Unit'] },
-      { key: 'testing', label: 'Testing (Photograph Index)', hint: 'Meter readings, displays', titles: ['Reference cell voltage tests', 'Anode voltage tests', 'Load share tests', 'Resistance checks', 'Mains input voltage', 'Earth continuity checks', 'Automatic mode display', 'Manual mode display', 'System alarm'] },
+      { key: 'testing', label: 'Testing (Photograph Index)', hint: 'Meter readings, displays', titles: ['Mains input voltage', 'Anode voltage tests', 'Reference cell voltage tests', 'Resistance checks', 'Earth continuity checks', 'Automatic mode display', 'Manual mode display', 'Load share tests', 'System alarm'] },
       { key: 'cofferdams', label: 'Cofferdams (Photograph Index)', hint: '', titles: ['Anode cofferdams inspected', 'Reference cell cofferdams', 'Junction boxes'] },
+      { key: 'mgps_inspection', label: 'MGPS inspection (Photograph Index)', hint: 'Control panel, junction boxes, safety caps, anodes', titles: ['MGPS control panel', 'MGPS junction boxes', 'MGPS safety caps', 'MGPS anodes'] },
+      { key: 'mgps_tests', label: 'MGPS output tests (Photograph Index)', hint: 'Meter on anode cables, panel display', titles: ['MGPS output voltage test', 'MGPS current output checks', 'MGPS display settings'] },
       { key: 'cellplot', label: 'Cell plot (Photograph Index)', hint: '', titles: [`Cell plot ${N} system OFF`, `Cell plot ${N} system ON`] },
-      { key: 'mgps_inspection', label: 'MGPS (Photograph Index)', hint: '', titles: ['MGPS anodes', 'MGPS unit settings'] },
       { key: 'additional', label: 'Other (Photograph Index)', hint: 'Custom caption', titles: ['Hull equipment locations (general arrangement)', 'Reference cell location', 'Shaft earthing'] },
     ],
   };
@@ -117,8 +119,8 @@
       ['cofferdams', 'Cofferdams', ''],
       ['undocking', 'Undocking Tests – comments', ''],
       ['mgpsDesc', 'MGPS System Description – notes', ''],
-      ['mgpsInspection', 'MGPS Inspection', ''],
-      ['mgpsTesting', 'MGPS testing – comments', 'Shown under the MGPS test results'],
+      ['mgpsInspection', 'MGPS inspection – other comments', 'Shown after control panel / junction boxes / safety caps / anodes (filled on the Tests page)'],
+      ['mgpsTesting', 'MGPS output tests – comments', 'Shown under the MGPS output test results'],
       ['conclusion', 'Conclusion', ''],
       ['recommendations', 'Recommendations', ''],
     ],
@@ -136,8 +138,8 @@
       ['loadShare', 'Load share – comments', ''],
       ['alarm', 'System alarm', ''],
       ['cofferdams', 'Cofferdams (and junction boxes)', ''],
-      ['mgpsInspection', 'MGPS Inspection', ''],
-      ['mgpsTesting', 'MGPS testing – comments', 'Shown under the MGPS test results'],
+      ['mgpsInspection', 'MGPS inspection – other comments', 'Shown after control panel / junction boxes / safety caps / anodes (filled on the Tests page)'],
+      ['mgpsTesting', 'MGPS output tests – comments', 'Shown under the MGPS output test results'],
       ['cellPlot', 'Cell plot – comments', ''],
       ['conclusion', 'Conclusion', ''],
       ['recommendations', 'Recommendations', ''],
@@ -156,6 +158,14 @@
     cellPlot: ['These results demonstrate that the output current is adequately influencing the hull potential.'],
     autoMode: ['The system was operating correctly in automatic mode, with the reference cell values within the set limits.'],
     mgpsTesting: ['The MGPS was found to be fully operational, with all anode outputs correct.'],
+  };
+
+  // MGPS inspection items on the Tests page: one-tap sentences (from the older-style reports).
+  const MGPS_INSP_TEXT = {
+    panel: ['The control panel was found in good condition and is securely fixed and mounted.', 'The control panel is mounted in a relatively high-vibration area.', 'The conductor connections throughout the panel were checked: each anode cable is terminated in the correct connector block, with all conductors secure.'],
+    jbox: ['All junction boxes were free from damage, with secure and correctly terminated cables.', 'All junction boxes were free from damage, with secure and correctly terminated cables (plug system).'],
+    caps: ['All safety caps are in good condition, with no dirt, damage or signs of water ingress.'],
+    anodes: ['All anodes are mounted vertically in their sea chests and can only be exchanged in dry dock.', 'All anodes are mounted vertically in their sea strainers and can be exchanged in service when required.', 'Anode lifespan is approximately 5 years (depending on use – please observe the “in use / out of use” settings in the system manual).', 'Anode lifespan is approximately 2.5 years (depending on use – please observe the “in use / out of use” settings in the system manual).', 'All anodes have ample life remaining.'],
   };
 
   // Text sections that belong to one system: with several units each unit gets its own box (unit 1 = key, unit n = key@n-1).
@@ -181,6 +191,8 @@
     };
   }
 
+  const newHull = () => [['Anode 1 ' + N + ' 2', '', ''], ['Reference electrode 1 ' + N + ' 2', 'Push-in', 'Zinc']];
+  const newAnodes = () => [['MG 1 ' + N + ' 2', 'Copper'], ['TC 1 ' + N + ' 2', 'Aluminium']];
   function newJob(type, settings) {
     const inc = { iccp: true, mgps: true };
     return {
@@ -193,11 +205,11 @@
       dateEnd: '',
       cover: { customer: '', systems: 'ICCP and MGPS', engineer: settings.engineer || 'Sam Weatherall', location: '', attendanceType: JOB_TYPES[type].attendance, yourRef: '', caRef: '' },
       include: inc,
-      iccpUnits: [{ title: 'ICCP UNIT 1', fields: [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] }],
-      hullEquipment: [['Anode 1 ' + N + ' 2', '', ''], ['Reference electrode 1 ' + N + ' 2', 'Push-in', 'Zinc']],
+      iccpUnits: [{ title: 'ICCP UNIT 1', fields: [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']], hull: newHull() }],
+      hullEquipment: [],
       ancillary: [],
-      mgpsUnits: [{ title: 'MGPS UNIT 1', fields: [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']] }],
-      mgpsAnodes: [['MG 1 ' + N + ' 2', 'Copper'], ['TC 1 ' + N + ' 2', 'Aluminium']],
+      mgpsUnits: [{ title: 'MGPS UNIT 1', fields: [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']], anodes: newAnodes() }],
+      mgpsAnodes: [],
       spares: [],
       text: defaultText(type, inc),
       tests: newTests(type),
@@ -215,5 +227,5 @@
     ['days', 'No. of days'], ['attendanceDates', 'Attendance dates'], ['customerName', 'Customer name'], ['customerRank', 'Rank'],
   ];
 
-  g.AppData = { STANDARD_TEXT, UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
+  g.AppData = { MGPS_INSP_TEXT, newHull, newAnodes, STANDARD_TEXT, UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
 })(typeof window !== 'undefined' ? window : globalThis);

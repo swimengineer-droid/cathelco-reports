@@ -173,7 +173,7 @@
     addunit(b) {
       const a = getP(S.job, b.dataset.p);
       const iccp = b.dataset.label === 'ICCP';
-      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Panel type', ''], ['Serial no.', '']] });
+      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Panel type', ''], ['Serial no.', '']] });
       save(); render();
     },
     cam(b) { pick(b.dataset.sec, true); },

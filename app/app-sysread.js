@@ -5,7 +5,7 @@
   const { S, esc, getP, setP } = A;
   const D = AppData;
   const N = '\u2013';
-  const R = { photos: [], result: null, props: null }; // per-session state for this card
+  const R = { photos: [], result: null, props: null, targets: null }; // per-session state for this card
 
   const ICCP_KEYS = ['Manufacturer', 'Panel location', 'Serial no.', 'Dated', 'Input', 'Output'];
   const MGPS_KEYS = ['Panel location', 'Input', 'Panel type', 'Serial no.'];
@@ -31,8 +31,9 @@
   function propsHtml() {
     const P = R.props;
     if (!P) return '';
-    if (!P.length) return '<div class="warn info">Nothing new found to apply.</div>';
-    return `<h3>Found – tick what to apply</h3>${P.map((p, i) => `<label class="f" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px"><input type="checkbox" data-srp="${i}" ${p.on ? 'checked' : ''} style="width:auto;margin-top:3px"><span style="font-weight:normal;color:inherit"><b>${esc(p.label)}</b>: ${esc(p.show)}${p.current ? `<br><span class="muted">currently "${esc(p.current)}"${p.on ? '' : ' – kept unless ticked'}</span>` : ''}</span></label>`).join('')}
+    const tg = targetsHtml();
+    if (!P.length) return tg + '<div class="warn info">Nothing new found to apply.</div>';
+    return tg + `<h3>Found – tick what to apply</h3>${P.map((p, i) => `<label class="f" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px"><input type="checkbox" data-srp="${i}" ${p.on ? 'checked' : ''} style="width:auto;margin-top:3px"><span style="font-weight:normal;color:inherit"><b>${esc(p.label)}</b>: ${esc(p.show)}${p.current ? `<br><span class="muted">currently "${esc(p.current)}"${p.on ? '' : ' – kept unless ticked'}</span>` : ''}</span></label>`).join('')}
       <div class="btns"><button class="btn blue" data-sr="apply">Apply ticked</button><button class="btn ghost" data-sr="clear">Discard</button></div>`;
   }
 
@@ -97,21 +98,55 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     if (defJson && JSON.stringify(cur) === defJson) return true;
     return (S.job.unconfirmed || []).some((u) => u.startsWith(path + '.'));
   }
+  const serialOf = (u) => clean(((u.fields || []).find((f) => /serial/i.test(f[0])) || [])[1]).toUpperCase();
+  const isBlank = (u) => (u.fields || []).every((f) => !clean(f[1]) || (/manufacturer/i.test(f[0]) && clean(f[1]) === 'Cathelco'));
+  /** Which existing unit each plate goes to: same serial > first empty unit > first unit without a serial > new (-1). */
+  function autoTargets(kind, units) {
+    const have = S.job[kind] || [], used = new Set();
+    return (units || []).map((u) => {
+      const sn = clean(u['Serial no.']).toUpperCase();
+      let i = sn ? have.findIndex((h, hi) => !used.has(hi) && serialOf(h) === sn) : -1;
+      if (i < 0) i = have.findIndex((h, hi) => !used.has(hi) && isBlank(h));
+      if (i < 0) i = have.findIndex((h, hi) => !used.has(hi) && !serialOf(h));
+      if (i >= 0) used.add(i);
+      return i;
+    });
+  }
+  function targetsHtml() {
+    const r = R.result; if (!r) return '';
+    const rows = [];
+    for (const [kind, label] of [['iccpUnits', 'ICCP'], ['mgpsUnits', 'MGPS']]) {
+      (r[kind] || []).forEach((u, n) => {
+        if (!Object.values(u).some((v) => clean(v))) return;
+        const opts = (S.job[kind] || []).map((h, hi) => `<option value="${hi}" ${R.targets[kind][n] === hi ? 'selected' : ''}>${esc(h.title || label + ' UNIT ' + (hi + 1))}</option>`).join('') + `<option value="-1" ${R.targets[kind][n] === -1 ? 'selected' : ''}>+ New ${label} unit</option>`;
+        rows.push(`<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1"><b>${label} plate${(r[kind].length > 1 ? ' ' + (n + 1) : '')}</b>${clean(u['Serial no.']) ? ' · ' + esc(clean(u['Serial no.'])) : ''} →</span><select data-srt="${kind}:${n}" style="width:auto;padding:6px">${opts}</select></div>`);
+      });
+    }
+    return rows.length ? `<h3>Put the details into</h3>${rows.join('')}` : '';
+  }
   function buildProps(r) {
     const j = S.job, P = [];
     const un = (p) => (j.unconfirmed || []).includes(p);
     const unitProps = (kind, units, keys, label) => {
-      (units || []).forEach((u, ui) => {
-        const tgt = (j[kind] || [])[ui];
+      const made = {};
+      (units || []).forEach((u, n) => {
+        const ti = (R.targets[kind] || [])[n];
+        const isNew = ti === -1;
+        const tgt = isNew ? null : (j[kind] || [])[ti];
+        const name = isNew ? `new ${label} unit` : (tgt && tgt.title) || `${label} UNIT ${ti + 1}`;
+        const getUnit = () => {
+          if (!isNew) { if (!j[kind][ti]) j[kind][ti] = { title: `${label} UNIT ${ti + 1}`, fields: keys.map((kk) => [kk, '']) }; return ti; }
+          if (made[n] == null) { j[kind].push({ title: `${label} UNIT ${j[kind].length + 1}`, fields: keys.map((kk) => [kk, kk === 'Manufacturer' ? 'Cathelco' : '']) }); made[n] = j[kind].length - 1; }
+          return made[n];
+        };
         for (const k of keys) {
           const v = clean(u[k]); if (!v) continue;
-          let fi = tgt ? tgt.fields.findIndex((f) => clean(f[0]).toLowerCase() === k.toLowerCase()) : -1;
+          const fi = tgt ? tgt.fields.findIndex((f) => clean(f[0]).toLowerCase() === k.toLowerCase()) : -1;
           const cur = tgt && fi >= 0 ? clean(tgt.fields[fi][1]) : '';
           if (cur.toUpperCase() === v.toUpperCase()) continue;
-          const isDef = kind === 'iccpUnits' && k === 'Manufacturer' && cur === 'Cathelco';
-          P.push({ label: `${label} ${ui + 1} – ${k}`, show: v, current: cur, on: !cur || isDef || (tgt && fi >= 0 && un(`${kind}.${ui}.fields.${fi}.1`)), apply: () => {
-            if (!j[kind][ui]) j[kind][ui] = { title: `${label} UNIT ${ui + 1}`, fields: keys.map((kk) => [kk, '']) };
-            const t = j[kind][ui];
+          const isDef = k === 'Manufacturer' && cur === 'Cathelco';
+          P.push({ label: `${name} – ${k}`, show: v, current: cur, on: !cur || isDef || (k !== 'Serial no.' && tgt && fi >= 0 && un(`${kind}.${ti}.fields.${fi}.1`)), apply: () => {
+            const ui = getUnit(); const t = j[kind][ui];
             let i = t.fields.findIndex((f) => clean(f[0]).toLowerCase() === k.toLowerCase());
             if (i < 0) { t.fields.push([k, '']); i = t.fields.length - 1; }
             t.fields[i][1] = v; mark(`${kind}.${ui}.fields.${i}.1`);
@@ -165,7 +200,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     if (a === 'del') { R.photos.splice(+b.dataset.i, 1); A.render(); return; }
     if (a === 'clear') { R.props = null; R.result = null; A.render(); return; }
     if (a === 'read') {
-      await A.busy('Claude is reading the photos…', async () => { R.result = await read(); R.props = buildProps(R.result); });
+      await A.busy('Claude is reading the photos…', async () => { R.result = await read(); R.targets = { iccpUnits: autoTargets('iccpUnits', R.result.iccpUnits), mgpsUnits: autoTargets('mgpsUnits', R.result.mgpsUnits) }; R.props = buildProps(R.result); });
       A.render(); return;
     }
     if (a === 'apply') {
@@ -176,6 +211,8 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     }
   });
   document.getElementById('main').addEventListener('change', (e) => {
+    const t = e.target.closest('[data-srt]');
+    if (t && R.result) { const [kind, n] = t.dataset.srt.split(':'); R.targets[kind][+n] = +t.value; R.props = buildProps(R.result); A.render(); return; }
     const c = e.target.closest('[data-srp]');
     if (c && R.props) R.props[+c.dataset.srp].on = c.checked;
   });

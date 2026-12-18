@@ -91,11 +91,11 @@
     const unitName = (sec, i) => { if (UNIT_KIND(sec) === 'iccpUnits') return R.iccpLabel(job, i); const u = unitsOf(sec)[i] || {}; const loc = clean(((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1]); return (u.title || 'Unit ' + (i + 1)) + (loc ? ' \u2013 ' + loc : ''); };
     const clean = (v) => String(v == null ? '' : v).trim();
     const ph = (sec) => (job.photos || []).filter((p) => p.section === sec && urls[p.id]);
-    const prow = (p) => `<div class="prow"><div class="ph"><img src="${urls[p.id].url}"></div><div class="cap"><b>${esc(p.title)}</b>${String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => `<p>${rich(s)}</p>`).join('')}</div></div>`;
+    const prow = (p, extra) => `<div class="prow"><div class="ph"><img src="${urls[p.id].url}"></div><div class="cap"><b>${esc(p.title)}</b>${String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => `<p>${rich(s)}</p>`).join('')}${String(extra || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => { const l = s.trim().replace(/^#+\s*/, '').replace(/^note:\s*/i, 'Note: '); return /^[-•*▪]\s+/.test(l) ? `<p style="padding-left:10pt;text-indent:-10pt"><span style="color:#3E8ED0">▪</span>&nbsp; ${rich(l.replace(/^[-•*▪]\s+/, ''))}</p>` : `<p>${rich(l)}</p>`; }).join('')}</div></div>`;
     const prows = (sec) => {
       const list = ph(sec), units = unitsOf(sec);
-      if (units.length < 2) return list.map(prow).join('');
-      return units.map((u, ui) => { const mine = list.filter((p) => unitIdx(p) === ui); return mine.length ? `<h2>${esc(unitName(sec, ui))}</h2>` + mine.map(prow).join('') : ''; }).join('');
+      if (units.length < 2) return list.map((p) => prow(p)).join('');
+      return units.map((u, ui) => { const mine = list.filter((p) => unitIdx(p) === ui); return mine.length ? `<h2>${esc(unitName(sec, ui))}</h2>` + mine.map((p) => prow(p)).join('') : ''; }).join('');
     };
     const idxTitle = (p) => (unitsOf(p.section).length > 1 ? `${p.title || p.caption || ''} \u2013 ${UNIT_KIND(p.section) === 'iccpUnits' ? R.iccpPos(job, unitIdx(p)) : unitsOf(p.section)[unitIdx(p)].title || 'Unit ' + (unitIdx(p) + 1)}` : (p.title || p.caption || ''));
     const noteAfter = (k) => (t[k + 'Note'] ? note(t[k + 'Note'].replace(/^note:\s*/i, '')) : '');
@@ -109,7 +109,7 @@
       if (!isMulti(kind) || !SPL(key)) return blocks(TX(key, 0)) + prows(sec) + noteU(key, 0);
       return job[kind].map((u, ui) => {
         const mine = ph(sec).filter((p) => unitIdx(p) === ui);
-        const c = blocks(TX(key, ui)) + mine.map(prow).join('') + noteU(key, ui);
+        const c = blocks(TX(key, ui)) + mine.map((p) => prow(p)).join('') + noteU(key, ui);
         return c ? `<h2>${esc(unitName(sec, ui))}</h2>` + c : '';
       }).join('');
     };
@@ -128,16 +128,16 @@
     const keep = (html) => { const i = html.indexOf('</table>'); return i < 0 ? html : `<div class="keep">${html.slice(0, i + 8)}</div>${html.slice(i + 8)}`; };
     /** One block per unit: unit table + its own equipment table (kept together), then its control-unit photos / text. */
     const descUnits = (kind, key, sec, eqTable, intro) => {
-      const us = job[kind] || [], multi = us.length > 1, split = multi && SPL(key);
+      const us = job[kind] || [], multi = us.length > 1, own = !multi || SPL(key);
       us.forEach((u, ui) => {
         o += `<div class="keep">${ui === 0 ? intro : ''}${kv(R.descTitle(job, kind, ui), R.unitFields(u.fields))}${eqTable(u)}</div>`;
         const mine = ph(sec).filter((p) => !multi || unitIdx(p) === ui);
-        if (split) o += blocks(TX(key, ui));
-        o += mine.map(prow).join('');
-        if (split) o += noteU(key, ui);
+        const txt = own ? TX(key, ui) : '';
+        o += mine.length ? mine.map((p, k) => prow(p, k === 0 ? txt : '')).join('') : blocks(txt);
+        if (own) o += noteU(key, ui);
       });
       if (!us.length) o += intro;
-      return split;
+      return own;
     };
     const iccpDesc = (pb) => { if (!inc.iccp) return;
       const intro = h1('ICCP: System Description', pb) + `<p>${(job.iccpUnits || []).length > 1 ? 'The ICCP systems comprise' : 'The ICCP system comprises'} the following equipment:</p>`;
@@ -171,7 +171,7 @@
         if (!items.length && !nzs(txt) && !mine.length) return;
         if (multi) o += `<h2>${esc(uu.title || 'MGPS UNIT ' + (ui + 1))}</h2>`;
         items.forEach(([lab, v]) => { o += (multi ? `<p class="lead">${esc(lab)}</p>` : `<h2>${esc(lab)}</h2>`) + blocks(v); });
-        o += blocks(txt) + mine.map(prow).join('');
+        o += blocks(txt) + mine.map((p) => prow(p)).join('');
         if (split) o += noteU('mgpsInspection', ui);
       });
       o += blocks(combined);
@@ -198,7 +198,7 @@
           else if (both.length) o += '<p>All anodes\u2019 displayed current output matched the measured current output (\u00b1 0.5 A).</p>';
         }
         if (split) o += blocks(TX('mgpsTesting', ui));
-        o += mine.map(prow).join('');
+        o += mine.map((p) => prow(p)).join('');
       });
       if (!split) o += blocks(TX('mgpsTesting', 0));
     };
@@ -224,7 +224,7 @@
             if (multi) o += `<h2>${esc(R.iccpLabel(job, ui))}</h2>`;
             g.forEach((gr) => { o += dt(gr.group || 'RESULTS', ['Anode / electrode no.', 'Equipment type', 'Resistance'], gr.rows.map((r) => [r.no, r.type || 'N/A', res(r.no, r.type, r.value)])); });
             if (g.length) o += '<p class="ol">O.L. = reading above meter range.</p>';
-            o += blocks(ut) + mine.map(prow).join('');
+            o += blocks(ut) + mine.map((p) => prow(p)).join('');
           });
           if (!SPL('undocking')) o += blocks(TX('undocking', 0));
         }
@@ -233,7 +233,7 @@
       mgpsInspection(true);
       mgpsTesting(true);
       spares(); closing(false);
-      const add = ph('additional'); if (add.length) o += h1('Additional Pictures', true) + add.map(prow).join('');
+      const add = ph('additional'); if (add.length) o += h1('Additional Pictures', true) + add.map((p) => prow(p)).join('');
     } else {
       iccpDesc(false); mgpsDesc(); findings();
       if (inc.iccp) {

@@ -175,11 +175,14 @@
     const out = [];
 
     // Photo row: photo left (portrait ~195×260 px), caption right with bold navy title and blue left border.
-    function photoRow(p) {
+    /** extra: notes shown inside the caption box under the photo's own caption (System Description). */
+    function photoRow(p, extra) {
       const img = images[p.id];
       const pic = para(I.drawing(p.id, img, 195, 260, true), { after: 0, before: 0, jc: 'center' });
       const capParas = [para(run(p.title || '', { b: true, color: C.navy }), { after: 100, before: 0 })]
-        .concat(String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => para(richRuns(s.trim(), { sz: 19 }), { after: 100, before: 0 })));
+        .concat(String(p.caption || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => para(richRuns(s.trim(), { sz: 19 }), { after: 100, before: 0 })))
+        .concat(String(extra || '').split(/\r?\n/).filter((s) => s.trim()).map((s) => { const l = s.trim().replace(/^#+\s*/, '').replace(/^note:\s*/i, 'Note: ');
+          return /^[-•*▪]\s+/.test(l) ? para(run('▪  ', { color: C.blue, sz: 19 }) + richRuns(l.replace(/^[-•*▪]\s+/, ''), { sz: 19 }), { after: 80, before: 0, ind: '<w:ind w:left="240" w:hanging="240"/>' }) : para(richRuns(l, { sz: 19 }), { after: 100, before: 0 }); }));
       const capBorders = `<w:top w:val="single" w:color="${C.rule}" w:sz="4"/><w:left w:val="single" w:color="${C.blue}" w:sz="18"/><w:bottom w:val="single" w:color="${C.rule}" w:sz="4"/><w:right w:val="single" w:color="${C.rule}" w:sz="4"/>`;
       return tbl([4000, 5027], [row([
         cell(4000, pic, { mar: [100, 120, 100, 120] }),
@@ -199,15 +202,15 @@
       if (!isMulti(kind) || !SPL(key)) return blocks(TX(key, 0), photosIn(sec).length > 0) + photoRows(sec) + noteU(key, 0);
       return job[kind].map((u, ui) => {
         const ph = photosIn(sec).filter((p) => unitIdx(p) === ui);
-        const c = blocks(TX(key, ui), ph.length > 0) + ph.map(photoRow).join('') + noteU(key, ui);
+        const c = blocks(TX(key, ui), ph.length > 0) + ph.map((p) => photoRow(p)).join('') + noteU(key, ui);
         return c ? h2(unitName(sec, ui)) + c : '';
       }).join('');
     };
     const sectionUsed = (key, sec, kind) => hasUnitText(key, kind) || photosIn(sec).length > 0;
     const photoRows = (sec) => {
       const list = photosIn(sec), units = unitsOf(sec);
-      if (units.length < 2) return list.map(photoRow).join('');
-      return units.map((u, ui) => { const mine = list.filter((p) => unitIdx(p) === ui); return mine.length ? h2(unitName(sec, ui)) + mine.map(photoRow).join('') : ''; }).join('');
+      if (units.length < 2) return list.map((p) => photoRow(p)).join('');
+      return units.map((u, ui) => { const mine = list.filter((p) => unitIdx(p) === ui); return mine.length ? h2(unitName(sec, ui)) + mine.map((p) => photoRow(p)).join('') : ''; }).join('');
     };
     const idxTitle = (p) => (unitsOf(p.section).length > 1 ? `${p.title || p.caption || ''} \u2013 ${UNIT_KIND(p.section) === 'iccpUnits' ? R.iccpPos(job, unitIdx(p)) : unitsOf(p.section)[unitIdx(p)].title || 'Unit ' + (unitIdx(p) + 1)}` : (p.title || p.caption || ''));
 
@@ -258,16 +261,19 @@
     const descUnits = (kind, key, sec, eqTable) => {
       const us = (job[kind] || []);
       const multi = us.length > 1, split = multi && SPL(key);
+      const own = !multi || split; // this unit has its own notes (single unit, or one box per unit)
       us.forEach((u, ui) => {
         out.push(kvTable(R.descTitle(job, kind, ui), R.unitFields(u.fields), [3200, 5827]) + spacer(120));
         const eq = eqTable(u);
         if (eq) out.push(eq);
         const ph = photosIn(sec).filter((p) => !multi || unitIdx(p) === ui);
-        if (split) out.push(blocks(TX(key, ui), ph.length > 0));
-        out.push(ph.map(photoRow).join(''));
-        if (split) out.push(noteU(key, ui));
+        const txt = own ? TX(key, ui) : '';
+        // notes sit inside the unit's photo box, under the caption; with no photo they stay as paragraphs
+        if (ph.length) out.push(ph.map((p, k) => photoRow(p, k === 0 ? txt : '')).join(''));
+        else out.push(blocks(txt));
+        if (own) out.push(noteU(key, ui));
       });
-      return split;
+      return own;
     };
     const iccpDesc = (pb) => {
       if (!inc.iccp) return;
@@ -323,7 +329,7 @@
         if (multi) out.push(h2(uu.title || 'MGPS UNIT ' + (ui + 1)));
         items.forEach(([lab, v]) => { out.push(multi ? lead(lab) : h2(lab)); out.push(blocks(v)); });
         if (nzs(txt)) out.push(blocks(txt, ph.length > 0));
-        out.push(ph.map(photoRow).join(''));
+        out.push(ph.map((p) => photoRow(p)).join(''));
         if (split) out.push(noteU('mgpsInspection', ui));
       });
       if (nzs(combined)) out.push(blocks(combined));
@@ -356,7 +362,7 @@
           else if (both.length) out.push(body('All anodes\u2019 displayed current output matched the measured current output (\u00b1 0.5 A).'));
         }
         if (split) out.push(blocks(TX('mgpsTesting', ui), ph.length > 0));
-        out.push(ph.map(photoRow).join(''));
+        out.push(ph.map((p) => photoRow(p)).join(''));
       });
       if (!split) out.push(blocks(TX('mgpsTesting', 0)));
     };
@@ -405,7 +411,7 @@
             });
             if (groups.length) out.push(olNote());
             out.push(blocks(ut, ph.length > 0));
-            out.push(ph.map(photoRow).join(''));
+            out.push(ph.map((p) => photoRow(p)).join(''));
           });
           if (!SPL('undocking')) out.push(blocks(TX('undocking', 0)));
         }

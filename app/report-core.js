@@ -379,6 +379,11 @@
     };
     for (const [k, val] of Object.entries(job.text || {})) lintText(secName(k), val, out);
     for (const p of photos) lintText('photo caption', (p.title || '') + ' ' + (p.caption || ''), out);
+    // notes under Photograph Index photos never print – they must be sorted into the text first
+    if (job.type !== 'DD') {
+      const lost = photos.filter((p) => !['iccp_unit', 'mgps_unit'].includes(p.section) && String(p.caption || '').trim() && p.noteDone !== String(p.caption).trim());
+      if (lost.length) out.push({ level: 'warn', where: 'Text', msg: `${lost.length} photo note${lost.length > 1 ? 's are' : ' is'} not in the report (the Photograph Index shows titles only) – use "Photo notes" at the top of the Text page` });
+    }
     return out;
   }
 

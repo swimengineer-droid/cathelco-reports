@@ -145,7 +145,7 @@
       const an = (job.ancillary || []).filter((r) => r[1]); if (an.length) o += dt('ANCILLARY EQUIPMENT', ['Qty', 'Ancillary equipment'], an);
       if (!split) o += blocks(TX('iccpDesc', 0)) + noteU('iccpDesc', 0); };
     const mgpsDesc = () => { if (!inc.mgps) return;
-      const intro = h1('MGPS: System Description') + '<p>The MGPS comprises the following equipment:</p>';
+      const intro = h1('MGPS: System Description', true) + '<p>The MGPS comprises the following equipment:</p>';
       const split = descUnits('mgpsUnits', 'mgpsDesc', 'mgps_unit', (u) => { const an = (u.anodes || []).filter((r) => r[0]); return an.length ? dt('MGPS ANODES', ['Anode no.', 'Equipment type'], an.map((r) => r.map((c) => R.tidyUnits(c)))) : ''; }, intro);
       if (!split) o += blocks(TX('mgpsDesc', 0)) + noteU('mgpsDesc', 0); };
     const findings = () => { o += h1('Findings on Arrival') + blocks(t.findings);

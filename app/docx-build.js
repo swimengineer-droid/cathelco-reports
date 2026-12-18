@@ -410,7 +410,7 @@
           if (!SPL('undocking')) out.push(blocks(TX('undocking', 0)));
         }
       }
-      mgpsDesc(false);
+      mgpsDesc(true);
       mgpsInspection(true);
       mgpsTesting(true);
       spares();
@@ -422,7 +422,7 @@
       out.push(h1('Purpose of Attendance', true));
       out.push(blocks(t.purpose));
       iccpDesc(false);
-      mgpsDesc(false);
+      mgpsDesc(true);
       findings();
       if (inc.iccp) {
         const nz = (v) => String(v == null ? '' : v).trim() !== '';
@@ -544,12 +544,25 @@
     return g.MiniZip.makeZip(files);
   }
 
+  /** e.g. "GOOD_LUCK_ICCP_MGPS_SV- Service report Dec 26": vessel, systems, attendance code (DD / RCV / PDI / DVC / SV), month and year. */
+  function attendanceCode(job) {
+    const a = String((job.cover || {}).attendanceType || '').toLowerCase();
+    if (/diver/.test(a)) return 'DVC';
+    if (/pre.?dock/.test(a)) return 'PDI';
+    if (/commission/.test(a)) return 'RCV';
+    if (/dry.?dock|installation/.test(a)) return 'DD';
+    if (a) return 'SV';
+    return { DD: 'DD', RCV: 'RCV' }[job.type] || 'SV';
+  }
   function fileName(job) {
     const R = RC();
-    const v = ((job.vessel || {}).name || 'VESSEL').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim().replace(/\s+/g, '_');
-    const ty = { DD: 'Dry_Dock', RCV: 'RCV', INS: 'Inspection' }[job.type] || 'Service';
-    return `${v}_-_Service_Report_-_${ty}_${R.monthYear(job.dateStart).replace(' ', '_')}`.replace(/_+$/, '');
+    const v = ((job.vessel || {}).name || 'VESSEL').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim().replace(/[\s-]+/g, '_');
+    const inc = job.include || { iccp: true, mgps: true };
+    const sys = [inc.iccp && 'ICCP', inc.mgps && 'MGPS'].filter(Boolean).join('_');
+    const d = R.parseISO(job.dateStart);
+    const when = d ? `${R.MONTHS[d.getUTCMonth()].slice(0, 3)} ${String(d.getUTCFullYear()).slice(2)}` : '';
+    return `${[v, sys, attendanceCode(job)].filter(Boolean).join('_')}- Service report ${when}`.trim();
   }
 
-  g.DocxReport = { build, fileName, COLOURS: C };
+  g.DocxReport = { build, fileName, attendanceCode, COLOURS: C };
 })(typeof window !== 'undefined' ? window : globalThis);

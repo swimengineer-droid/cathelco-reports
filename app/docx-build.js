@@ -41,7 +41,7 @@
     if (o.jc) ppr += `<w:jc w:val="${o.jc}"/>`;
     return `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${inner}</w:p>`;
   }
-  const h1 = (t, pb) => para(run(t), { style: 'Heading1', keepNext: true, pageBreakBefore: !!pb });
+  const H1 = (t, pb) => para(run(t), { style: 'Heading1', keepNext: true, pageBreakBefore: !!pb });
   const h2 = (t) => para(run(t), { style: 'Heading2', keepNext: true });
   const body = (t, o = {}) => para(richRuns(t), { after: 140, before: o.before || 0, keepNext: o.keepNext });
   const bullet = (t) => para(richRuns(t), { style: 'ListParagraph', numId: 2, after: 80, before: 0 });
@@ -159,6 +159,10 @@
   function build(job0, images) {
     const R = RC();
     const job = R.migrate(JSON.parse(JSON.stringify(job0)));
+    // Purpose, Findings and the System Descriptions each get pages of their own: new page before them and before whatever follows.
+    const SOLO = /^(Purpose of Attendance|Findings on Arrival|ICCP: System Description|MGPS: System Description)$/;
+    let brk = false;
+    const h1 = (t2, pb) => { const solo = SOLO.test(t2); const b = !!pb || brk || solo; brk = solo; return H1(t2, b); };
     const SEC_ORDER = ((g.AppData && g.AppData.PHOTO_SECTIONS && g.AppData.PHOTO_SECTIONS[job.type]) || []).map((x) => x.key);
     job.photos = R.orderPhotos(job, job.photos || [], SEC_ORDER);
     const I = makeImages();

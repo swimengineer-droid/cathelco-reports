@@ -116,7 +116,10 @@
     const sectionUsed = (key, sec, kind) => hasUnitText(key, kind) || ph(sec).length > 0;
     const res = (label, type, v) => ({ t: R.resistanceText(v), red: !!((R.isEarthRow(label) || /n\/a/i.test(type || '')) ? R.earthProblem(v) : R.insulationProblem(v)) });
     let o = '';
-    const h1 = (s, pb) => `<h1 class="${pb ? 'pb' : ''}">${esc(s)}</h1>`;
+    // Purpose, Findings and the System Descriptions each get pages of their own: new page before them and before whatever follows.
+    const SOLO = /^(Purpose of Attendance|Findings on Arrival|ICCP: System Description|MGPS: System Description)$/;
+    let brk = false;
+    const h1 = (s, pb) => { const solo = SOLO.test(s); const b = !!pb || brk || solo; brk = solo; return `<h1 class="${b ? 'pb' : ''}">${esc(s)}</h1>`; };
     const typeTitle = { DD: 'DRY DOCK ATTENDANCE', RCV: 'RECOMMISSIONING VISIT', INS: 'SERVICE ATTENDANCE' }[job.type];
     const sysTitle = inc.iccp && inc.mgps ? 'ICCP AND MGPS' : inc.iccp ? 'ICCP' : 'MGPS';
     const att = String(cov.attendanceType || '').trim();

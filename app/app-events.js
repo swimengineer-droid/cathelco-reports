@@ -52,7 +52,7 @@
       if (cell) cell.closest('td').classList.toggle('bad', d != null && x != null && Math.abs(d - x) > 0.5);
     }
     if (p === 'dateStart' || p === 'dateEnd') { const d = $('#dateText'); if (d) d.textContent = RC.formatDateRange(S.job.dateStart, S.job.dateEnd) || '–'; }
-    if (p === 'vessel.name' || p === 'vessel.imo') { const m = $('#vesselMatch'); if (m) m.innerHTML = A.vesselMatchHtml(); $('#title').textContent = (S.job.vessel.name || 'New job') + ' · ' + D.JOB_TYPES[S.job.type].label; }
+    if (p === 'vessel.name' || p === 'vessel.imo') { const m = $('#vesselMatch'); if (m) m.innerHTML = A.vesselMatchHtml(); $('#title').textContent = (S.job.vessel.name || 'New report').toUpperCase(); }
     save();
   });
   main.addEventListener('change', async (e) => {
@@ -66,6 +66,16 @@
     if (el.dataset.prop != null) { S.signoffProposals[+el.dataset.prop].on = el.checked; return; }
     const act = el.dataset.actChange;
     if (!act) return;
+    if (act === 'setvisit') {
+      const v = D.VISITS.find((x) => x.key === el.value); if (!v) return;
+      const j = S.job, oldVisit = D.VISITS.find((x) => x.key === (j.visit || j.type));
+      // Purpose and attendance type follow the visit unless you've already changed them
+      const oldPurpose = D.defaultText(j.type, j.include, oldVisit && oldVisit.key).purpose;
+      if (!j.text.purpose || j.text.purpose.trim() === oldPurpose.trim()) j.text.purpose = D.defaultText(v.type, j.include, v.key).purpose;
+      if (!oldVisit || j.cover.attendanceType === oldVisit.attendance || j.cover.attendanceType === (D.JOB_TYPES[j.type] || {}).attendance) j.cover.attendanceType = v.attendance;
+      if (v.type !== j.type) { ACT.settype({ dataset: { type: v.type } }); if (S.job.type !== v.type) { el.value = j.visit || j.type; return; } }
+      S.job.visit = v.key; save(); render(); return;
+    }
     const t = ST.curTests();
     if (act === 'moveunit') { S.job.photos[+el.dataset.i].unit = +el.value; ST.normaliseOrder(S.job); }
     if (act === 'movesec') { S.job.photos[+el.dataset.i].section = el.value; ST.normaliseOrder(S.job); }
@@ -106,6 +116,7 @@
   window.addEventListener('error', (e) => toast('Error: ' + (e.message || e.error), 6000));
   window.addEventListener('unhandledrejection', (e) => toast('Error: ' + ((e.reason && e.reason.message) || e.reason), 6000));
   $('#steps').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b && S.view === 'job' && S.job) go(b.dataset.step); });
+  $('#flow').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b && S.view === 'job' && S.job) go(b.dataset.step); });
 
   // ---------- file inputs ----------
   function pick(sec, camera, unit) { S.pending = sec; S.pendingUnit = +unit || 0; const i = camera ? $('#camInput') : $('#galInput'); i.value = ''; i.click(); }
@@ -138,8 +149,8 @@
   function anodeNums() { return heRows().filter((r) => !isRef(r[0]) && /anode/i.test(r[0])).flatMap((r) => ST.countFromLabel(r[0])); }
   function refNums() { return heRows().filter((r) => isRef(r[0])).flatMap((r) => ST.countFromLabel(r[0])); }
 
-  function newFromType(type) {
-    const job = D.newJob(type, A.settings());
+  function newFromType(type, visit, mode) {
+    const job = D.newJob(type, A.settings(), visit, mode);
     const w = +(A.settings().recWeeks || 4);
     if (w !== 4) job.text.recommendations = job.text.recommendations.replace(/for 4 weeks/, `for ${w} weeks`);
     return job;
@@ -147,7 +158,14 @@
 
   // ---------- click actions ----------
   const ACT = {
-    async newjob(b) { const j = newFromType(b.dataset.type); await Store.put('jobs', j); await A.openJob(j.id); remember(); },
+    async newjob(b) {
+      const v = D.VISITS.find((x) => x.key === b.dataset.visit);
+      const mode = b.dataset.mode || S.startMode || 'live';
+      const j = newFromType(v ? v.type : b.dataset.type, v ? v.key : null, mode);
+      await Store.put('jobs', j); S.startMode = null; await A.openJob(j.id); remember();
+    },
+    newstart() { S.view = 'start'; S.startMode = null; render(); window.scrollTo(0, 0); },
+    newmode(b) { S.startMode = b.dataset.mode; render(); const t = document.getElementById('visitPick'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     async open(b) { await A.openJob(b.dataset.id); remember(); },
     async dupjob(b) {
       const src = await Store.get('jobs', b.dataset.id);

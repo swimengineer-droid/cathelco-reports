@@ -1,6 +1,6 @@
 /* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
 (function (g) {
-  g.APP_VERSION = '1.8.0';
+  g.APP_VERSION = '2.0.0';
   const N = '–';
 
   const JOB_TYPES = {
@@ -8,6 +8,16 @@
     RCV: { label: 'Recommission (RCV)', attendance: 'Recommissioning' },
     INS: { label: 'Inspection', attendance: 'Inspection' },
   };
+  /** The kinds of visit offered when starting a report: which report layout each uses, its attendance type and its Purpose wording. */
+  const VISITS = [
+    { key: 'RCV', label: 'Recommissioning', hint: 'Wet checks after a dry dock or repair', type: 'RCV', attendance: 'Recommissioning' },
+    { key: 'INS', label: 'Inspection', hint: 'Routine inspection and wet checks', type: 'INS', attendance: 'Inspection' },
+    { key: 'DD', label: 'Dry dock', hint: 'Hull equipment, cofferdams, undocking tests', type: 'DD', attendance: 'Installation and inspection' },
+    { key: 'PDI', label: 'Pre-docking inspection', hint: 'Checks before the vessel goes into dry dock', type: 'INS', attendance: 'Pre-docking inspection' },
+    { key: 'DVC', label: 'Diver change', hint: 'Anodes exchanged by divers, then reconnected', type: 'RCV', attendance: 'Diver change' },
+    { key: 'SV', label: 'Service or fault finding', hint: 'Health check or a reported fault', type: 'INS', attendance: 'Service (health check)' },
+    { key: 'SUR', label: 'Survey', hint: 'Condition survey of the systems', type: 'INS', attendance: 'Survey' },
+  ];
   const ATTENDANCE_OPTIONS = ['Installation and inspection', 'Dry dock inspection', 'Recommissioning', 'Commissioning', 'Inspection', 'Pre-docking inspection', 'Diver change', 'Service (health check)', 'Fault finding', 'Survey'];
 
   // Photo sections, in report order. "row" = photo + caption row; "index" = Photograph Index grid.
@@ -31,7 +41,7 @@
       { key: 'mgps_inspection', label: 'MGPS inspection (Photograph Index)', hint: 'Control panel, junction boxes, safety caps, anodes', titles: ['MGPS control panel', 'MGPS junction boxes', 'MGPS safety caps', 'MGPS anodes'] },
       { key: 'mgps_tests', label: 'MGPS output tests (Photograph Index)', hint: 'Meter on anode cables, panel display', titles: ['MGPS output voltage test', 'MGPS current output checks', 'MGPS display settings'] },
       { key: 'cellplot', label: 'Cell plot (Photograph Index)', hint: '', titles: [`Cell plot ${N} system OFF`, `Cell plot ${N} system ON`] },
-      { key: 'additional', label: 'Other (Photograph Index)', hint: 'Custom caption', titles: ['Hull equipment locations (general arrangement)', 'Reference cell location', 'Shaft earthing'] },
+      { key: 'additional', label: 'Other (Photograph Index)', hint: 'Custom caption', titles: ['Hull equipment locations (general arrangement)', 'Reference cell location', 'Shaft earthing', 'Rudder stock bonding', 'Removed anode', 'New anode installed by divers', 'mV generator and shorting strap tests'] },
     ],
   };
   PHOTO_SECTIONS.INS = PHOTO_SECTIONS.RCV;
@@ -56,7 +66,37 @@
     'Always refer to the system manuals before operating the systems.',
   ];
 
-  function defaultText(type, inc) {
+  /** Purpose of Attendance wording for each kind of visit (from past reports). */
+  function purposeFor(visit, type, inc) {
+    const iccp = inc.iccp, mgps = inc.mgps;
+    const sys = [iccp && 'ICCP', mgps && 'MGP'].filter(Boolean).join(' and ') + (iccp && mgps ? ' systems' : ' system');
+    const mg = [mgps && '- Inspect the MGP system.', mgps && '- Test the MGP system output.'];
+    const L = (intro, items) => [intro, ...items.filter(Boolean), '- Report all findings.'].join('\n');
+    if (visit === 'PDI') return L(`The vessel is due to enter dry dock and has requested a pre-docking inspection of its ${sys}. The purpose of this attendance was to:`, [
+      iccp && '- Carry out a full range of pre-docking ‘wet checks’ to test the functionality of the ICCP system.',
+      iccp && '- Inspect all accessible areas of the ICCP system.', ...mg,
+      '- Inspect the ancillary equipment (shaft earthing / rudder stock bonding).']);
+    if (visit === 'DVC') return L('A previous attendance found that the ICCP anodes had failed and required exchanging by divers to ensure adequate cathodic protection. The purpose of this attendance was to:', [
+      '- Liaise with the divers on the replacement of the ICCP anodes.', '- Connect the newly installed anodes.',
+      '- Carry out a full range of commissioning ‘wet checks’ to test the functionality of the ICCP system.',
+      '- Inspect all accessible areas of the ICCP system.', ...mg]);
+    if (visit === 'SV') return L(`The vessel requested a service attendance on its ${sys}. The purpose of this attendance was to:`, [
+      iccp && '- Carry out a full range of system ‘wet checks’, testing voltage, current, load, alarms, and automatic and manual modes.',
+      '- Investigate any reported faults and rectify them where possible.',
+      iccp && '- Inspect the control unit, all wiring and all accessible cofferdams.', ...mg]);
+    if (visit === 'SUR') return L(`The vessel requested a survey of its ${sys}. The purpose of this attendance was to:`, [
+      '- Survey and record the condition of all accessible equipment.',
+      iccp && '- Carry out a full range of system ‘wet checks’ to confirm the ICCP system is operating correctly.', ...mg]);
+    return null;
+  }
+  function defaultText(type, inc, visit) {
+    const iccp = inc.iccp, mgps = inc.mgps;
+    const out = defaultTextBase(type, inc);
+    const pv = purposeFor(visit, type, inc);
+    if (pv) out.purpose = pv;
+    return out;
+  }
+  function defaultTextBase(type, inc) {
     const iccp = inc.iccp, mgps = inc.mgps;
     if (type === 'DD') {
       return {
@@ -193,8 +233,9 @@
 
   const newHull = () => [['Anode 1 ' + N + ' 2', '', ''], ['Reference electrode 1 ' + N + ' 2', 'Push-in', 'Zinc']];
   const newAnodes = () => [['MG 1 ' + N + ' 2', 'Copper'], ['TC 1 ' + N + ' 2', 'Aluminium']];
-  function newJob(type, settings) {
+  function newJob(type, settings, visitKey, mode) {
     const inc = { iccp: true, mgps: true };
+    const visit = VISITS.find((v) => v.key === visitKey) || VISITS.find((v) => v.key === type);
     return {
       id: 'job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       created: new Date().toISOString(),
@@ -203,7 +244,8 @@
       vessel: { name: '', imo: '' },
       dateStart: new Date().toISOString().slice(0, 10),
       dateEnd: '',
-      cover: { customer: '', systems: 'ICCP and MGPS', engineer: settings.engineer || 'Sam Weatherall', location: '', attendanceType: JOB_TYPES[type].attendance, yourRef: '', caRef: '' },
+      cover: { customer: '', systems: 'ICCP and MGPS', engineer: settings.engineer || 'Sam Weatherall', location: '', attendanceType: visit ? visit.attendance : JOB_TYPES[type].attendance, yourRef: '', caRef: '' },
+      visit: visit ? visit.key : type, mode: mode || 'live',
       include: inc,
       iccpUnits: [{ title: 'ICCP UNIT 1', fields: [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']], hull: newHull() }],
       hullEquipment: [],
@@ -211,7 +253,7 @@
       mgpsUnits: [{ title: 'MGPS UNIT 1', fields: [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']], anodes: newAnodes() }],
       mgpsAnodes: [],
       spares: [],
-      text: defaultText(type, inc),
+      text: defaultText(type, inc, visit && visit.key),
       tests: newTests(type),
       photos: [],
       vesselPhotoId: null,
@@ -221,11 +263,12 @@
   }
 
   const SIGNOFF_FIELDS = [
-    ['customer', 'Customer'], ['vessel', 'Vessel'], ['yard', 'Yard / address'], ['system', 'System'], ['date', 'Date'],
+    ['customer', 'Customer'], ['vessel', 'Vessel'], ['imo', 'IMO number'], ['yard', 'Yard / address'], ['system', 'System'], ['date', 'Date'],
+    ['dateStart', 'First day of attendance (YYYY-MM-DD)'], ['dateEnd', 'Last day of attendance (YYYY-MM-DD)'],
     ['poNo', 'PO no.'], ['caRef', 'Cathelco CA ref'], ['attendanceTicks', 'Attendance type (ticked)'],
     ['workUndertaken', 'Work undertaken', true], ['comments', 'Comments / recommendations', true], ['spares', 'Spares used', true],
     ['days', 'No. of days'], ['attendanceDates', 'Attendance dates'], ['customerName', 'Customer name'], ['customerRank', 'Rank'],
   ];
 
-  g.AppData = { MGPS_INSP_TEXT, newHull, newAnodes, STANDARD_TEXT, UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
+  g.AppData = { VISITS, purposeFor, MGPS_INSP_TEXT, newHull, newAnodes, STANDARD_TEXT, UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
 })(typeof window !== 'undefined' ? window : globalThis);

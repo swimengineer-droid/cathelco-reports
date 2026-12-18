@@ -87,16 +87,36 @@
   <datalist id="dl-att">${D.ATTENDANCE_OPTIONS.map((a) => `<option>${esc(a)}`).join('')}</datalist>`;
 
   // ---------- navigation ----------
-  const STEPS = [['job', 'Job'], ['systems', 'Systems'], ['photos', 'Photos'], ['tests', 'Tests'], ['signoff', 'Sign-off'], ['text', 'Text'], ['generate', 'Generate']];
+  const STEP_LABEL = { job: 'Job details', systems: 'Systems', photos: 'Photos', tests: 'Tests', signoff: 'On-board report', text: 'Text', generate: 'Create report' };
+  /** Step order: jobs written after the visit start from the on-board report. */
+  const stepsFor = (j) => (j && j.mode === 'after' ? ['signoff', 'job', 'systems', 'photos', 'tests', 'text', 'generate'] : ['job', 'systems', 'photos', 'tests', 'signoff', 'text', 'generate']);
+  const visitLabel = (j) => ((D.VISITS || []).find((v) => v.key === j.visit) || {}).label || (D.JOB_TYPES[j.type] || {}).label || j.type;
+  function dateRange(j) {
+    try { return RC.formatDateRange ? RC.formatDateRange(j.dateStart, j.dateEnd) : [j.dateStart, j.dateEnd].filter(Boolean).join(' to '); } catch (e) { return j.dateStart || ''; }
+  }
   function render() {
     $('#backBtn').hidden = S.view === 'home';
-    const nav = $('#steps');
+    document.body.dataset.view = S.view;
+    const nav = $('#steps'), flow = $('#flow');
     if (S.view === 'job') {
       const nUn = (S.job.unconfirmed || []).length;
+      const order = stepsFor(S.job);
+      if (!order.includes(S.step)) S.step = order[0];
+      const at = order.indexOf(S.step);
       nav.hidden = false;
-      nav.innerHTML = STEPS.map(([k, l]) => `<button data-step="${k}" class="${S.step === k ? 'on' : ''}">${l}${k === 'systems' && nUn ? `<span class="badge">${nUn}</span>` : ''}</button>`).join('');
-      $('#title').textContent = (S.job.vessel.name || 'New job') + ' · ' + D.JOB_TYPES[S.job.type].label;
-    } else { nav.hidden = true; $('#title').textContent = S.view === 'settings' ? 'Settings' : 'Cathelco Service Reports'; }
+      nav.innerHTML = order.map((k, i) => `<button data-step="${k}" class="${S.step === k ? 'on' : i < at ? 'past' : ''}" ${S.step === k ? 'aria-current="step"' : ''}><i>${i + 1}</i><span>${STEP_LABEL[k]}</span>${k === 'systems' && nUn ? `<b class="badge" title="Details to check">${nUn}</b>` : ''}</button>`).join('');
+      const onBtn = nav.querySelector('.on');
+      if (onBtn && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = onBtn.offsetLeft - (nav.clientWidth - onBtn.offsetWidth) / 2;
+      $('#title').textContent = (S.job.vessel.name || 'New report').toUpperCase();
+      $('#kicker').textContent = [visitLabel(S.job), dateRange(S.job)].filter(Boolean).join(', ');
+      const prev = order[at - 1], next = order[at + 1];
+      flow.hidden = false;
+      flow.innerHTML = `${prev ? `<button class="btn ghost" data-step="${prev}">Back</button>` : '<span></span>'}${next ? `<button class="btn" data-step="${next}">Next: ${STEP_LABEL[next]}</button>` : ''}`;
+    } else {
+      nav.hidden = true; flow.hidden = true;
+      $('#title').textContent = S.view === 'settings' ? 'Settings' : S.view === 'start' ? 'New report' : 'Service reports';
+      $('#kicker').textContent = S.view === 'home' ? 'Cathelco ICCP and MGPS' : '';
+    }
     const V = window.Views;
     const fn = S.view === 'job' ? V[S.step] : V[S.view];
     try { main.innerHTML = DATALISTS + fn(); }
@@ -112,12 +132,12 @@
   }
   async function openJob(id) {
     S.job = RC.migrate(await Store.get('jobs', id));
-    S.view = 'job'; S.step = 'job'; S.lastDocx = null; S.signoffProposals = null; S.testTab = null;
+    S.view = 'job'; S.step = stepsFor(S.job)[0]; S.lastDocx = null; S.signoffProposals = null; S.testTab = null;
     await loadThumbs();
     render(); window.scrollTo(0, 0);
   }
   async function loadThumbs() {
-    const ids = [...(S.job.photos || []).map((p) => p.id), S.job.vesselPhotoId, (S.job.signoff || {}).photoId].filter(Boolean);
+    const ids = [...(S.job.photos || []).map((p) => p.id), S.job.vesselPhotoId, (S.job.signoff || {}).photoId, ...((S.job.signoff || {}).pages || []).filter((p) => p.kind === 'img').map((p) => p.id)].filter(Boolean);
     for (const id of ids) if (!S.thumbs[id]) { const r = await Store.get('photos', id); if (r) S.thumbs[id] = r.thumb; }
   }
 
@@ -126,12 +146,25 @@
   async function refreshHome() { homeCache.jobs = (await Store.all('jobs')).sort((a, b) => (b.updated || '').localeCompare(a.updated || '')); homeCache.vessels = await Store.all('vessels'); if (S.view === 'home') render(); }
   function viewHome() {
     const j = (homeCache.jobs || []).filter((x) => x && x.id);
-    return `<div class="card"><h2>New job</h2><div class="btns">
-      ${Object.entries(D.JOB_TYPES).map(([k, v]) => `<button class="btn" data-act="newjob" data-type="${k}">+ ${v.label}</button>`).join('')}</div>
-      <p class="muted">Diver change, pre-docking inspection, service and survey attendances use the Inspection or RCV layout – set the attendance type on the Job page.</p></div>
-      <div class="card"><h2>Jobs (${j.length})</h2><div class="jobs">${j.length ? j.map((x) => `<div class="job"><div class="t" data-act="open" data-id="${x.id}"><b>${esc((x.vessel || {}).name || 'Untitled')}</b> <span class="pill">${esc((D.JOB_TYPES[x.type] || {}).label || x.type || '?')}</span><br><span class="muted">${esc(RC.formatDateRange(x.dateStart, x.dateEnd))} · ${(x.photos || []).length} photos · CA ${esc((x.cover || {}).caRef || '–')}</span></div>
-        <button class="btn ghost sm" data-act="open" data-id="${x.id}">Open</button><button class="btn ghost sm" data-act="dupjob" data-id="${x.id}" title="Duplicate">⧉</button><button class="btn red sm" data-act="deljob" data-id="${x.id}">✕</button></div>`).join('') : '<p class="muted">No jobs yet.</p>'}</div></div>
-      <div class="card"><h2>Vessel records (${(homeCache.vessels || []).length})</h2>${(homeCache.vessels || []).map((v) => `<div class="job" style="display:flex;gap:8px;align-items:center;padding:6px 0"><div style="flex:1"><b>${esc(v.name)}</b> <span class="muted">${v.imo ? 'IMO ' + esc(v.imo) : ''} · ${esc(v.customer || '')} · updated ${esc((v.updated || '').slice(0, 10))}</span></div><button class="btn red sm" data-act="delvessel" data-key="${esc(v.key)}">✕</button></div>`).join('') || '<p class="muted">Saved automatically when you generate a report.</p>'}</div>`;
+    const vs = homeCache.vessels || [];
+    return `<button class="btn start-btn" data-act="newstart"><span>Start a new report</span><small>On board now, or from the on-board report afterwards</small></button>
+      <section class="card"><h2>Reports</h2><div class="jobs">${j.length ? j.map((x) => `<div class="job">
+        <button class="t" data-act="open" data-id="${x.id}"><b class="vname">${esc(((x.vessel || {}).name || 'Untitled').toUpperCase())}</b>
+          <span>${esc(visitLabel(x))}${x.dateStart ? ', ' + esc(RC.formatDateRange(x.dateStart, x.dateEnd)) : ''}</span>
+          <span class="muted">${(x.photos || []).length} photos${(x.cover || {}).caRef ? `, CA ${esc(x.cover.caRef)}` : ''}${x.mode === 'after' ? ', written after the visit' : ''}</span></button>
+        <div class="acts"><button class="btn ghost sm" data-act="dupjob" data-id="${x.id}" title="Duplicate for another visit" aria-label="Duplicate">Copy</button><button class="btn red sm" data-act="deljob" data-id="${x.id}" aria-label="Delete report">Delete</button></div></div>`).join('')
+        : '<p class="empty">No reports yet. Start one above – it is saved on this phone as you go.</p>'}</div></section>
+      <details class="card"><summary><h2>Vessel records <small>${vs.length}</small></h2></summary>${vs.map((v) => `<div class="job"><div class="t"><b class="vname">${esc((v.name || '').toUpperCase())}</b><span class="muted">${[v.imo && 'IMO ' + esc(v.imo), esc(v.customer || ''), 'updated ' + esc((v.updated || '').slice(0, 10))].filter(Boolean).join(', ')}</span></div><div class="acts"><button class="btn red sm" data-act="delvessel" data-key="${esc(v.key)}">Delete</button></div></div>`).join('') || '<p class="empty">Each vessel’s systems are saved here when you create a report, ready for its next visit.</p>'}</details>`;
+  }
+  /** New report: when is it being written, and what kind of visit. */
+  function viewStart() {
+    const m = S.startMode;
+    const opt = (mode, title, text) => `<button class="choice ${m === mode ? 'on' : ''}" data-act="newmode" data-mode="${mode}" aria-pressed="${m === mode}"><b>${title}</b><span>${text}</span></button>`;
+    return `<section class="ask"><h2>When are you writing this report?</h2>
+      <div class="choices">${opt('live', 'On board, during the visit', 'Work through it as you go: photos, readings and notes, step by step.')}
+      ${opt('after', 'After the visit', 'Start from the signed on-board service report. Photograph it or upload the PDF and the app fills in what it can.')}</div></section>
+      ${m ? `<section class="ask" id="visitPick"><h2>What kind of visit ${m === 'after' ? 'was' : 'is'} it?</h2>
+      <div class="visits">${D.VISITS.map((v) => `<button class="visit" data-act="newjob" data-visit="${v.key}" data-type="${v.type}" data-mode="${m}"><b>${esc(v.label)}</b><span>${esc(v.hint)}</span></button>`).join('')}</div></section>` : ''}`;
   }
 
   // ---------- SETTINGS ----------
@@ -155,8 +188,9 @@
     const j = S.job;
     const vp = j.vesselPhotoId && S.thumbs[j.vesselPhotoId];
     const vf = j.vessel.imo ? `https://www.vesselfinder.com/vessels/details/${encodeURIComponent(j.vessel.imo)}` : `https://www.vesselfinder.com/vessels?name=${encodeURIComponent(j.vessel.name || '')}`;
-    return `<div class="card"><h2>Job type</h2><div class="seg">${Object.entries(D.JOB_TYPES).map(([k, v]) => `<button data-act="settype" data-type="${k}" class="${j.type === k ? 'on' : ''}">${v.label}</button>`).join('')}</div>
-      <div class="row" style="margin-top:10px"><label class="f"><span><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''} style="width:auto"> ICCP</span></label><label class="f"><span><input type="checkbox" data-bc="include.mgps" ${j.include.mgps ? 'checked' : ''} style="width:auto"> MGPS</span></label></div></div>
+    const cur = j.visit || j.type;
+    return `<div class="card"><h2>Visit</h2><label class="f"><span>Kind of visit</span><select id="visitSel" data-act-change="setvisit">${D.VISITS.map((v) => `<option value="${v.key}" ${v.key === cur ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
+      <div class="systems-pick"><span>Systems on board</span><label class="tick"><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''}> ICCP</label><label class="tick"><input type="checkbox" data-bc="include.mgps" ${j.include.mgps ? 'checked' : ''}> MGPS</label></div></div>
       <div class="card"><h2>Vessel</h2><div class="row">${inp('vessel.name', { label: 'Vessel name', list: 'dl-vessels' })}${inp('vessel.imo', { label: 'IMO', mode: 'numeric' })}</div>
       <datalist id="dl-vessels">${(homeCache.vessels || []).map((v) => `<option value="${esc(v.name)}">`).join('')}</datalist>
       <div id="vesselMatch">${vesselMatchHtml()}</div></div>
@@ -190,6 +224,6 @@
       <div class="card"><h2>Spares used</h2>${gridEditor('spares', ['Qty', 'Description'], 2)}<p class="muted">Leave empty to omit the Spares Used section.</p></div>`;
   }
 
-  window.Views = Object.assign(window.Views || {}, { home: viewHome, settings: viewSettings, job: stepJob, systems: stepSystems });
+  window.Views = Object.assign(window.Views || {}, { home: viewHome, start: viewStart, settings: viewSettings, job: stepJob, systems: stepSystems });
   window.__app = { S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
 })();

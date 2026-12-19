@@ -97,6 +97,8 @@ input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;flex:
 .btn:disabled{opacity:.4;cursor:default}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .seg{display:flex;border:1px solid var(--hull);border-radius:8px;overflow:hidden}
+/* unit switch on the Tests page stays under the step bar while scrolling */
+.seg.tabstick{position:sticky;top:calc(var(--stepsH,0px) + 8px);z-index:12;background:var(--paper);box-shadow:0 0 0 8px var(--deck),0 10px 14px -4px rgba(12,35,64,.18)}
 .seg button{flex:1;border:0;background:#fff;color:var(--hull);padding:10px 6px;min-height:44px;font:600 14px Barlow}
 .seg button.on{background:var(--hull);color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}

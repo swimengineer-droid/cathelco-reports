@@ -44,6 +44,12 @@
     <g class="wv w2"><path d="M-260 108 q20 -8 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 V130 H-260 Z"/></g>
   </svg>`;
   const BOAT_LINES = ['Plotting a course…', 'Checking the reference cells…', 'Taking a sounding…', 'Reading the meters…', 'Inspecting the anodes…', 'Logging the readings…', 'Putting the kettle on…'];
+  // Height of the step bar when it sits across the top (narrow screens), so sticky things can sit just under it
+  (function trackSteps() {
+    const st = document.getElementById('steps'); if (!st) return;
+    const set = () => { const cs = getComputedStyle(st); const top = cs.position === 'sticky' && cs.flexDirection !== 'column'; document.documentElement.style.setProperty('--stepsH', (top ? st.offsetHeight : 0) + 'px'); };
+    if (window.ResizeObserver) new ResizeObserver(set).observe(st); window.addEventListener('resize', set); set();
+  })();
   async function busy(msg, fn) {
     const b = document.createElement('div'); b.className = 'busy';
     let tick;

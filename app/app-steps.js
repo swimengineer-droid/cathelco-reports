@@ -156,7 +156,7 @@
     const j = S.job;
     const { tabs, id } = curTab();
     if (!tabs.length) return '<div class="card"><p class="muted">Neither ICCP nor MGPS is included in this job.</p></div>';
-    const bar = tabs.length > 1 ? `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${tabs.map((t) => `<button data-act="testtab" data-tab="${t.id}" class="${t.id === id ? 'on' : ''}">${esc(t.label)}</button>`).join('')}</div>` : '';
+    const bar = tabs.length > 1 ? `<div class="seg tabstick" style="margin-bottom:12px;flex-wrap:wrap">${tabs.map((t) => `<button data-act="testtab" data-tab="${t.id}" class="${t.id === id ? 'on' : ''}">${esc(t.label)}</button>`).join('')}</div>` : '';
     const [k, i] = id.split(':');
     let html;
     if (k === 'iccp') { unitTests(j, +i); html = iccpTestsHtml(baseOf(+i)); }

@@ -162,7 +162,7 @@
     /** Manual mode graph (same drawing as the Word report), scaled to the page width. */
     const manualGraph = (tt, ui) => {
       const g2 = R.manualChartSVG(tt.manual, Math.max(1, +tt.refCount || 2), 'Manual mode results' + ((job.iccpUnits || []).length > 1 ? ' \u2013 ' + R.iccpPos(job, ui) + ' ICCP' : ''));
-      return g2 ? `<div class="keep" style="margin:6pt 0">${g2.svg.replace('<svg ', '<svg style="width:76%;height:auto;display:block;margin:0 auto" ')}</div>` : '';
+      return g2 ? `<div class="keep" style="margin:6pt 0">${g2.svg.replace('<svg ', '<svg style="width:83%;height:auto;display:block;margin:0 auto" ')}</div>` : '';
     };
     const nzs = (v) => String(v == null ? '' : v).trim() !== '';
     const mgList = () => ((job.mgpsUnits && job.mgpsUnits.length) ? job.mgpsUnits : [{}]);
@@ -287,7 +287,7 @@
           const loadRows = (tt.loadShare || []).filter((r) => nz(r.a));
           if (autoOn || manRows.length || manNA || loadRows.length || ['autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'].some((k) => nz(TU(k)))) head(true);
           if (autoOn || nz(TU('autoMode'))) o += '<h2>Automatic mode tests</h2>' + (autoOn ? '<p class="kn">The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:</p>' + dt(null, ['Output', 'Current', 'Voltage', ...refH], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]]) : '') + blocks(TU('autoMode'));
-          if (manRows.length || manNA || nz(TU('manualMode'))) o += '<h2>Manual mode tests</h2>' + (manNA ? `<p>${esc(manNA)}</p>` : '') + (manRows.length ? '<p class="kn">The system was then switched into manual mode to further test its functionality.</p>' + dt(null, ['System %', 'Voltage', 'Current', ...refH], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))])) : '') + (tt.manualGraph ? manualGraph(tt, ui) : '') + blocks(TU('manualMode'));
+          if (manRows.length || manNA || nz(TU('manualMode'))) o += '<h2>Manual mode tests</h2>' + (manNA ? `<p>${esc(manNA)}</p>` : '') + (manRows.length ? '<p class="kn">The system was then switched into manual mode to further test its functionality.</p>' + dt(null, ['System %', 'Voltage', 'Current', ...refH], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))])) : '') + (tt.manualGraph && manRows.length ? `<div class="keep">${manualGraph(tt, ui)}${blocks(TU('manualMode'))}</div>` : blocks(TU('manualMode'))); // graph and its comments stay on one page
           if (loadRows.length || nz(TU('loadShare'))) o += '<h2>Load share test at 20 %</h2>' + (loadRows.length ? '<p class="kn">With the system operating at 20 %, the following loads were recorded at each anode:</p>' + dt(null, ['Anode', 'Load'], loadRows.map((r) => [r.n, R.withUnit(r.a, 'A')])) : '') + blocks(TU('loadShare'));
           if (nz(TU('alarm'))) o += '<h2>System alarm</h2>' + blocks(TU('alarm'));
           if (nz(TU('cofferdams'))) o += `<h2>${esc(job.cofferdamTitle || 'Cofferdams')}</h2>` + blocks(TU('cofferdams'));
@@ -300,7 +300,7 @@
         const el = cp.electrode || 'Zinc', L = R.CELL_LEVELS[el] || R.CELL_LEVELS.Zinc;
         o += h1('Cell Plot: System OFF / ON', true) + `<p>The following readings were taken using a ${el.toLowerCase()} half-cell. This test maps the effectiveness of the system at various points on the vessel. Recommended levels are shown below for reference:</p>` +
           dt('RECOMMENDED LEVELS', ['Electrode type', 'Ideal protection', 'Under protection', 'Over protection'], [[{ t: el, b: true }, { t: R.withUnit(L.ideal, 'mV'), cls: 'ideal' }, { t: R.withUnit(L.under, 'mV'), cls: 'bad' }, { t: R.withUnit(L.over, 'mV'), cls: 'bad' }]], { center: [1, 2, 3] }) +
-          (cp.table === false ? '' : dt(`CELL PLOT RESULTS (${el.toUpperCase()} HALF-CELL)`, ['Position', 'Port OFF', 'Port ON', 'Stbd OFF', 'Stbd ON'], cp.rows.map((r) => [{ t: r.pos, b: true }, ...['pOff', 'pOn', 'sOff', 'sOn'].map((k) => ({ t: R.withUnit(r[k], 'mV'), b: k.endsWith('On') }))]), { center: [1, 2, 3, 4] })) + (cp.diagram !== false && R.vesselPlotSVG(cp) ? `<div class="keep" style="margin:6pt 0">${R.vesselPlotSVG(cp).svg.replace('<svg ', '<svg style="width:74%;height:auto;display:block;margin:0 auto" ')}</div>` : '') + blocks(t.cellPlot);
+          (cp.table === false ? '' : dt(`CELL PLOT RESULTS (${el.toUpperCase()} HALF-CELL)`, ['Position', 'Port OFF', 'Port ON', 'Stbd OFF', 'Stbd ON'], cp.rows.map((r) => [{ t: r.pos, b: true }, ...['pOff', 'pOn', 'sOff', 'sOn'].map((k) => ({ t: R.withUnit(r[k], 'mV'), b: k.endsWith('On') }))]), { center: [1, 2, 3, 4] })) + (cp.diagram !== false && R.vesselPlotSVG(cp) ? `<div class="keep" style="margin:8pt 0">${R.vesselPlotSVG(cp).svg.replace('<svg ', '<svg style="width:100%;height:auto" ')}</div>` : '') + blocks(t.cellPlot);
       }
       spares(); closing(true);
       const idx = (job.photos || []).filter((p) => !['iccp_unit', 'mgps_unit'].includes(p.section) && urls[p.id] && (!R.photoSectionKey(job, p) || ON(R.photoSectionKey(job, p))));

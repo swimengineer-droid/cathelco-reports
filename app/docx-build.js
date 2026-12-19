@@ -497,7 +497,7 @@
               out.push(body('The system was then switched into manual mode to further test its functionality.', { keepNext: true }));
               out.push(dataTable(null, ['System %', 'Voltage', 'Current', ...refHdr], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))]), cw(3 + nRef)));
               const gid = 'chart-manual-' + ui;
-              if (tt.manualGraph && images[gid]) out.push(para(I.drawing(gid, images[gid], 460, 276), { jc: 'center', before: 100, after: 120 }));
+              if (tt.manualGraph && images[gid]) out.push(para(I.drawing(gid, images[gid], 500, 300), { jc: 'center', before: 100, after: 120, keepNext: !!nz(TU('manualMode')) }));
             }
             out.push(blocks(TU('manualMode')));
           }
@@ -527,7 +527,7 @@
         if (cp.table !== false) out.push(dataTable(`CELL PLOT RESULTS (${el.toUpperCase()} HALF-CELL)`, ['Position', 'Port OFF', 'Port ON', 'Stbd OFF', 'Stbd ON'],
           cp.rows.map((r) => [{ t: r.pos, b: true }, ...['pOff', 'pOn', 'sOff', 'sOn'].map((k) => ({ t: R.withUnit(r[k], 'mV'), b: k.endsWith('On') }))]),
           [2256, 1692, 1693, 1693, 1693], { center: [1, 2, 3, 4] }));
-        if (cp.diagram !== false && images['chart-cellplot']) out.push(para(I.drawing('chart-cellplot', images['chart-cellplot'], 446, 385), { jc: 'center', before: 100, after: 120, keepNext: false }));
+        if (cp.diagram !== false && images['chart-cellplot']) out.push(para(I.drawing('chart-cellplot', images['chart-cellplot'], 602, 520), { jc: 'center', before: 120, after: 160, keepNext: false }));
         out.push(blocks(t.cellPlot));
       }
       spares();

@@ -89,8 +89,8 @@
   }
   function uin(p, unit, o = {}) {
     const v = getP(S.job, p);
-    const bad = o.check ? problem(o.check, v) : null;
-    return `<td class="${bad ? 'bad' : ''}" ${bad ? `title="${esc(bad)}"` : ''}><div class="unit"><input data-b="${p}" value="${esc(v)}" ${o.neg ? '' : 'inputmode="decimal"'} ${o.check ? `data-check="${o.check}"` : ''} ${o.list ? `list="${o.list}"` : ''} placeholder="${esc(o.ph || '')}">${o.neg ? `<button class="btn ghost sm" data-act="neg" data-p="${p}" title="Toggle minus">±</button>` : ''}<em>${unit}</em></div></td>`;
+    const bad = o.bad || (o.check ? problem(o.check, v) : null), nd = need(p);
+    return `<td class="${bad ? 'bad' : ''}${nd ? ' chk need' : ''}" ${bad ? `title="${esc(bad)}"` : ''}><div class="unit"><input data-b="${p}" value="${esc(v)}" ${o.neg ? '' : 'inputmode="decimal"'} ${o.check ? `data-check="${o.check}"` : ''} ${o.list ? `list="${o.list}"` : ''} placeholder="${esc(o.ph || '')}">${o.neg ? `<button class="btn ghost sm" data-act="neg" data-p="${p}" title="Toggle minus">±</button>` : ''}<em>${unit}</em></div>${nd ? `<button type="button" class="needtag" data-act="confirm" data-p="${p}" title="Confirm this reading is right">check me ✓</button>` : ''}</td>`;
   }
   function problem(kind, v) {
     if (kind === 'earth') return RC.earthProblem(v);

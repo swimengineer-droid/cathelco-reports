@@ -255,6 +255,12 @@ table.fmtkey code{background:var(--fill);border-radius:4px;padding:1px 6px;font:
 .warnact{display:flex;justify-content:flex-end;margin:-2px 0 10px}
 button.needtag{border:0;font-family:inherit;min-height:28px;padding:3px 10px;font-size:13px}
 
+/* "check me" bar above Back / Next */
+#flow{flex-wrap:wrap}
+#checkbar{flex:1 0 100%;display:flex;align-items:center;gap:8px;background:#FFF3CC;border:1px solid #F2D27A;border-radius:8px;padding:6px 8px 6px 12px;font-size:15px;color:var(--hull)}
+#checkbar b{margin-right:auto}
+#checkbar .btn{min-height:36px;padding:4px 12px}
+
 /* Sections in the report */
 .secpick{display:grid;gap:2px 16px}
 @media (min-width:640px){.secpick{grid-template-columns:1fr 1fr}}
@@ -336,5 +342,6 @@ button.needtag{border:0;font-family:inherit;min-height:28px;padding:3px 10px;fon
 <script src="app-testread.js"></script>
 <script src="app-preview.js"></script>
 <script src="app-clear.js"></script>
+<script src="app-checkbar.js"></script>
 </body>
 </html>

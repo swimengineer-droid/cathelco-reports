@@ -136,7 +136,7 @@
   }
 
   const HOUSE_STYLE = `You write formal Cathelco (Evac Group) service report text for a marine service engineer who services ICCP (impressed current cathodic protection) and MGPS (marine growth prevention) systems.
-House style: British English; formal, concise, factual; first person singular where the engineer acts ("On arrival, I met the Chief Engineer"); no exclamation marks; units with a space ("440 V, 60 Hz, 3 ph", "50 A", "−850 mV", "< 0.2 Ω"); use a proper minus sign; write "Starboard" and "Port" in full in prose; dates like "3 – 5 December 2026"; "2 × disc anodes".
+House style: British English; formal, concise, factual; first person singular where the engineer acts ("On arrival, I met the Chief Engineer"); no exclamation marks; units with a space ("440 V, 60 Hz, 3 ph", "50 A", "−850 mV", "< 0.2 Ω"); use a proper minus sign; "Stbd" is an accepted short form for Starboard – leave "Stbd" as written, and do not change "Starboard" to "Stbd"; dates like "3 – 5 December 2026"; "2 × disc anodes".
 Never invent facts, readings, serial numbers or recommendations that are not in the notes. Keep every fact, number and condition from the notes.
 Formatting convention (keep it): one item per line; lines starting "- " are bullets; lines starting "## " are sub-headings; lines starting "Note: " are callouts; other lines are paragraphs. No markdown other than this.`;
 

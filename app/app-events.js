@@ -68,6 +68,7 @@
       const el = find();
       if (!el) { window.scrollTo(0, 0); return; }
       for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+      if (go.checks && window.__checkbar) { window.__checkbar.goTo(el); return; }
       const box = el.closest('.pc, label.f, tr, .cpos') || el;
       box.scrollIntoView({ block: 'center' });
       box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
@@ -242,6 +243,13 @@
       save(); toast('System details copied – confirm each "check me" field on the Systems page.'); render();
     },
     confirm(b) { confirmPath(b.dataset.p); save(); render(); },
+    confirmsome(b) { // mark a set of "check me" fields as checked, with Undo
+      let paths = []; try { paths = JSON.parse(b.dataset.paths || '[]'); } catch (e) { /* */ }
+      if (!paths.length) return;
+      const snap = JSON.stringify(S.job);
+      S.job.unconfirmed = (S.job.unconfirmed || []).filter((p) => !paths.includes(p)); save(); render();
+      if (window.__clear) window.__clear.undoToast(`${paths.length} marked as checked`, snap);
+    },
     confirmall() { // no pop-up: done at once, with Undo
       const snap = JSON.stringify(S.job), n = ReportCore.pendingChecks(S.job).length;
       S.job.unconfirmed = []; save(); render();

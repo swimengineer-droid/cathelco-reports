@@ -148,7 +148,7 @@
       <table class="ed"><tr><th>Measured voltage</th></tr><tr>${uin(B + '.voltage', 'V', { ph: '12' })}</tr></table></div>
       <div class="card"><h2>MGPS current output</h2><p class="muted" style="margin-top:0">Displayed current must match the measured current at each anode (± 0.5 A).</p>
       <table class="ed"><tr><th>Anode</th><th>Setting</th><th>Displayed</th><th>Measured</th><th></th></tr>
-      ${m.anodes.map((r, ri) => `<tr><td style="width:24%">${inp(`${B}.anodes.${ri}.n`)}</td>${uin(`${B}.anodes.${ri}.set`, 'A')}${uin(`${B}.anodes.${ri}.disp`, 'A')}<td class="${bad(r) ? 'bad' : ''}"><div class="unit"><input data-b="${B}.anodes.${ri}.meas" value="${esc(r.meas)}" inputmode="decimal"><em>A</em></div></td>${delBtn(B + '.anodes', ri)}</tr>`).join('')}</table>
+      ${m.anodes.map((r, ri) => `<tr><td style="width:24%">${inp(`${B}.anodes.${ri}.n`)}</td>${uin(`${B}.anodes.${ri}.set`, 'A')}${uin(`${B}.anodes.${ri}.disp`, 'A')}${uin(`${B}.anodes.${ri}.meas`, 'A', { bad: bad(r) ? 'Displayed and measured current differ by more than 0.5 A' : null })}${delBtn(B + '.anodes', ri)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addobj" data-p="${B}.anodes" data-tpl='{"n":"","set":"","disp":"","meas":""}'>+ Anode</button>
       <p class="muted">Comments go in "MGPS output tests – comments" on the Text page.</p></div>`;
   }
@@ -294,7 +294,7 @@
       <div class="secpick">${secs.map((x) => `<label class="tick"><input type="checkbox" data-omit="${esc(x.key)}" ${RC.sectionOn(S.job, x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</div></details>
       <div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically. Tap one to go to it.</p>
       ${w.length ? w.map((x) => (x.go ? `<button type="button" class="warn go ${x.level}" data-go="${esc(JSON.stringify(x.go))}"><span><b>${esc(x.where)}:</b> ${esc(x.msg)}</span><span class="goarrow" aria-hidden="true">›</span></button>` : `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`) +
-        (x.act ? `<div class="warnact"><button type="button" class="btn sm" data-act="${esc(x.act.name)}">${esc(x.act.label)}</button></div>` : '')).join('') : '<div class="warn info">No problems found.</div>'}</div>
+        (x.act ? `<div class="warnact"><button type="button" class="btn sm" data-act="${esc(x.act.name)}" ${x.act.paths ? `data-paths="${esc(JSON.stringify(x.act.paths))}"` : ''}>${esc(x.act.label)}</button></div>` : '')).join('') : '<div class="warn info">No problems found.</div>'}</div>
       <div class="card"><h2>Report</h2>
       <p>Look through the pages first, then create the Word report to share or save.</p>
       <div class="btns"><button class="btn blue wide" data-pv="open">Preview the report</button></div>

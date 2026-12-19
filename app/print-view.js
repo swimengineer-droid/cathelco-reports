@@ -162,7 +162,7 @@
     /** Manual mode graph (same drawing as the Word report), scaled to the page width. */
     const manualGraph = (tt, ui) => {
       const g2 = R.manualChartSVG(tt.manual, Math.max(1, +tt.refCount || 2), 'Manual mode results' + ((job.iccpUnits || []).length > 1 ? ' \u2013 ' + R.iccpPos(job, ui) + ' ICCP' : ''));
-      return g2 ? `<div class="keep" style="margin:8pt 0">${g2.svg.replace('<svg ', '<svg style="width:100%;height:auto" ')}</div>` : '';
+      return g2 ? `<div class="keep" style="margin:6pt 0">${g2.svg.replace('<svg ', '<svg style="width:76%;height:auto;display:block;margin:0 auto" ')}</div>` : '';
     };
     const nzs = (v) => String(v == null ? '' : v).trim() !== '';
     const mgList = () => ((job.mgpsUnits && job.mgpsUnits.length) ? job.mgpsUnits : [{}]);

@@ -445,7 +445,7 @@
     if (text.includes('!')) out.push({ level: 'warn', where: name, msg: 'Contains an exclamation mark' });
     const noSpace = text.match(/\b\d+(?:\.\d+)?(?:V|A|Hz|mV|ph|Ω|MΩ|kΩ)\b/g);
     if (noSpace) out.push({ level: 'warn', where: name, msg: `Units without a space: ${[...new Set(noSpace)].slice(0, 4).join(', ')}` });
-    const abbr = text.match(/\b(stbd|stb|s\/b|p\/s|ps)\b/gi);
+    const abbr = text.match(/\b(stb|s\/b|p\/s|ps)\b/gi); // "Stbd" is an accepted short form
     if (abbr) out.push({ level: 'warn', where: name, msg: `Write Starboard / Port in full (found "${abbr[0]}")` });
     const us = text.match(/\b(color|colored|analyze|analyzed|organize|organized|meter[s]? long|aluminum|gray|realize|realized)\b/gi);
     if (us) out.push({ level: 'warn', where: name, msg: `American spelling: ${us[0]}` });
@@ -496,10 +496,20 @@
     }
 
     // Copied fields not yet confirmed
-    const unconf = pendingChecks(job);
-    if (unconf.length) {
-      const g0 = goTo(unconf[0]);
-      out.push({ level: 'warn', where: g0.step === 'job' ? 'Job details' : g0.step === 'tests' ? 'Tests' : 'Systems', msg: `${unconf.length} field(s) copied or read by Claude are not confirmed yet (marked "check me"). Tap ✓ on each one, or mark them all as checked.`, go: { ...g0, sel: '.chk.need, ' + g0.sel }, act: { name: 'confirmall', label: `✓ Mark all ${unconf.length} as checked` } });
+    // "check me" fields, one warning per page (and per unit on the Tests page), in the order they appear
+    const groups = new Map();
+    for (const p of pendingChecks(job)) {
+      const g = goTo(p), k = g.step + '|' + (g.tab || '');
+      if (!groups.has(k)) groups.set(k, { g, paths: [] });
+      groups.get(k).paths.push(p);
+    }
+    for (const { g, paths } of groups.values()) {
+      const tabName = !g.tab ? '' : /^mgps/.test(g.tab) ? (((job.mgpsUnits || [])[+g.tab.split(':')[1]] || {}).title || 'MGPS')
+        : (((job.iccpUnits || [])[+g.tab.split(':')[1]] || {}).title || 'ICCP UNIT ' + (+g.tab.split(':')[1] + 1));
+      const where = { job: 'Job details', systems: 'Systems', tests: 'Tests', signoff: 'On-board report', text: 'Text', photos: 'Photos' }[g.step] + ((job.iccpUnits || []).length > 1 || /^mgps/.test(g.tab || '') ? (tabName ? ` (${tabName})` : '') : '');
+      const n = paths.length, what = g.step === 'tests' ? 'reading(s) filled in from photos' : 'field(s) copied or read by Claude';
+      out.push({ level: 'warn', where, msg: `${n} ${what} not confirmed yet (marked "check me"). Tap › to go through them one by one.`,
+        go: { ...g, sel: '.chk.need, ' + g.sel, checks: true }, act: { name: 'confirmsome', label: `✓ Mark these ${n} as checked`, paths } });
     }
 
     // Same serial on ICCP and MGPS

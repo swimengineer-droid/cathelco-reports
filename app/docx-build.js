@@ -497,7 +497,7 @@
               out.push(body('The system was then switched into manual mode to further test its functionality.', { keepNext: true }));
               out.push(dataTable(null, ['System %', 'Voltage', 'Current', ...refHdr], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))]), cw(3 + nRef)));
               const gid = 'chart-manual-' + ui;
-              if (tt.manualGraph && images[gid]) out.push(para(I.drawing(gid, images[gid], 602, 361), { jc: 'center', before: 120, after: 160 }));
+              if (tt.manualGraph && images[gid]) out.push(para(I.drawing(gid, images[gid], 460, 276), { jc: 'center', before: 100, after: 120 }));
             }
             out.push(blocks(TU('manualMode')));
           }

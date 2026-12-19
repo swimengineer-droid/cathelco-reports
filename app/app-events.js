@@ -57,6 +57,11 @@
   });
   main.addEventListener('change', async (e) => {
     const el = e.target;
+    if (el.dataset.omit) {
+      S.job.omit = S.job.omit || {};
+      if (el.checked) delete S.job.omit[el.dataset.omit]; else S.job.omit[el.dataset.omit] = true;
+      save(); render(); return;
+    }
     if (el.dataset.b && el.dataset.b.startsWith('tests.cellPlot.')) setTimeout(() => {
       const g2 = ReportCore.vesselPlotSVG(S.job.tests.cellPlot); document.querySelectorAll('.vplot').forEach((d) => { if (g2) d.innerHTML = g2.svg; });
     }, 50);

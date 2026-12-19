@@ -48,6 +48,20 @@
       ${t.cellPlot.table === false && t.cellPlot.diagram === false ? '<div class="warn warn">Neither is ticked – the report will show the recommended levels and your notes only.</div>' : ''}
       ${t.cellPlot.diagram !== false ? `<div class="graph vplot">${vplot(t.cellPlot)}</div>` : ''}`;
   }
+  /** Where a photo section's photos and notes end up in the report, in plain words. */
+  function whereInReport(j, key) {
+    const desc = { iccp_unit: ['ICCP System Description', 'iccpDesc'], mgps_unit: ['MGPS System Description', 'mgpsDesc'] }[key];
+    if (desc) return { sec: desc[1], at: `${desc[0]} – in the photo box with its caption.`, notes: 'Go inside that box, under the caption.' };
+    if (j.type === 'DD') {
+      const m = { dock_bottom: ['Dock Bottom Inspection', 'dockBottom'], replacement: ['Hull Equipment Replacement', 'replacement'], cofferdams: [j.cofferdamTitle || 'Cofferdams', 'cofferdams'],
+        undocking: ['ICCP Undocking Tests', 'undocking'], mgps_inspection: ['MGPS Inspection', 'mgpsInspection'], mgps_tests: ['MGPS Output Tests', 'mgpsTesting'], additional: ['Additional Pictures (end of the report)', 'additional'] }[key] || ['its own section', null];
+      return { sec: m[1], at: `${m[0]} – photo on the left, your note on the right.`, notes: 'Printed beside each photo, as typed.' };
+    }
+    const m = { testing: ['ICCP System Testing (auto mode, manual mode, load share or alarm – picked from your words)', 'iccpTesting@0'], cofferdams: ['the Cofferdams part of ICCP System Testing', 'iccpTesting@0'],
+      mgps_inspection: ['MGPS Inspection (panel, junction box, safety caps or anodes)', 'mgpsInspection'], mgps_tests: ['MGPS Output Tests', 'mgpsTesting'], cellplot: ['Cell Plot', 'cellPlot'], additional: ['Findings on Arrival', 'findings'] }[key] || ['Findings on Arrival', 'findings'];
+    return { sec: key === 'additional' ? null : m[1], at: 'Photograph Index at the end of the report, numbered in order.',
+      notes: `Added to the text of ${m[0]}. You can check and change the wording under “Photo notes” on the Text page before it goes in.` };
+  }
   function stepPhotos() {
     const j = S.job;
     const secs = sectionsFor(j);
@@ -64,7 +78,10 @@
           }).join('');
         } else body = btns(0) + `<div class="photos">${list.map(([p, i]) => photoCard(p, i, secs)).join('')}</div>`;
         const cp = s.key === 'cellplot' && j.include.iccp && j.tests.cellPlot ? `<h3 style="margin-top:12px">Cell plot readings</h3><p class="muted" style="margin-top:0">Photos are optional – type the readings here (same values as on the Tests page).</p>${cellPlotHtml(j.tests)}` : '';
-        return `<div class="card sec"><h3>${esc(s.label)} <span class="pill">${list.length}</span></h3><p class="muted">${esc(s.hint)}</p>
+        const wr = whereInReport(j, s.key), unitSec = wr.sec && /^iccpTesting@/.test(wr.sec);
+        const off = wr.sec && (unitSec ? !RC.reportSections(j).some((x) => /^iccpTesting@/.test(x.key) && RC.sectionOn(j, x.key)) : !RC.sectionOn(j, wr.sec));
+        const where = `<div class="where${off ? ' off' : ''}"><div><b>In the report:</b> ${esc(wr.at)}</div><div><b>Notes by each photo:</b> ${esc(wr.notes)}</div>${off ? '<div class="offnote">This section is unticked on the Create report page, so these photos are left out.</div>' : ''}</div>`;
+        return `<div class="card sec"><h3>${esc(s.label)} <span class="pill">${list.length}</span></h3><p class="muted">${esc(s.hint)}</p>${where}
         <datalist id="dl-t-${s.key}">${s.titles.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
         ${body}${cp}</div>`;
       }).join('');
@@ -262,7 +279,11 @@
   function stepGenerate() {
     const w = RC.validate(S.job);
     const n = { error: 0, warn: 0, info: 0 }; w.forEach((x) => n[x.level]++);
-    return `<div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically.</p>
+    const secs = RC.reportSections(S.job), nOff = secs.filter((x) => !RC.sectionOn(S.job, x.key)).length;
+    return `<details class="card" ${nOff ? 'open' : ''}><summary><h2>Sections in the report <small>${secs.length - nOff} of ${secs.length}</small></h2></summary>
+      <p class="muted" style="margin-top:0">Untick a section to leave it out of the Word report, the PDF and the preview – its photos and checks are left out too. Nothing you have entered is deleted.</p>
+      <div class="secpick">${secs.map((x) => `<label class="tick"><input type="checkbox" data-omit="${esc(x.key)}" ${RC.sectionOn(S.job, x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</div></details>
+      <div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically.</p>
       ${w.length ? w.map((x) => `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`).join('') : '<div class="warn info">No problems found.</div>'}</div>
       <div class="card"><h2>Report</h2>
       <p>Look through the pages first, then create the Word report to share or save.</p>

@@ -315,6 +315,42 @@
     return { svg: o + '</svg>', w: W, h: H };
   }
 
+
+  // ---------- which sections go in the report ----------
+  /** True unless the section was unticked on the Create report page. */
+  const sectionOn = (job, key) => !((job && job.omit) || {})[key];
+  /** The report's sections in order, for the tick list: { key, label }. ICCP testing is listed per unit. */
+  function reportSections(job) {
+    const inc = job.include || { iccp: true, mgps: true }, out = [], add = (key, label, ok = true) => { if (ok) out.push({ key, label }); };
+    add('purpose', 'Purpose of Attendance');
+    const iccpUnits = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
+    if (job.type === 'DD') {
+      add('findings', 'Findings on Arrival');
+      add('iccpDesc', 'ICCP System Description', inc.iccp);
+      add('dockBottom', 'Dock Bottom Inspection', inc.iccp); add('replacement', 'Hull Equipment Replacement', inc.iccp);
+      add('cofferdams', job.cofferdamTitle || 'Cofferdams', inc.iccp); add('undocking', 'ICCP Undocking Tests', inc.iccp);
+      add('mgpsDesc', 'MGPS System Description', inc.mgps);
+    } else {
+      add('iccpDesc', 'ICCP System Description', inc.iccp);
+      add('mgpsDesc', 'MGPS System Description', inc.mgps);
+      add('findings', 'Findings on Arrival');
+      if (inc.iccp) iccpUnits.forEach((u, ui) => add('iccpTesting@' + ui, 'ICCP System Testing' + (iccpUnits.length > 1 ? ' \u2013 ' + iccpPos(job, ui) : '')));
+    }
+    add('mgpsInspection', 'MGPS Inspection', inc.mgps); add('mgpsTesting', 'MGPS Output Tests', inc.mgps);
+    if (job.type !== 'DD') add('cellPlot', 'Cell Plot', inc.iccp);
+    add('spares', 'Spares Used'); add('conclusion', 'Conclusion'); add('recommendations', 'Recommendations');
+    add(job.type === 'DD' ? 'additional' : 'photoIndex', job.type === 'DD' ? 'Additional Pictures' : 'Photograph Index');
+    return out;
+  }
+  /** The report section a photo belongs to (so photos of a left-out section leave the Photograph Index too). */
+  function photoSectionKey(job, p) {
+    const m = { iccp_unit: 'iccpDesc', mgps_unit: 'mgpsDesc', mgps_inspection: 'mgpsInspection', mgps_tests: 'mgpsTesting', cellplot: 'cellPlot',
+      dock_bottom: 'dockBottom', replacement: 'replacement', undocking: 'undocking', additional: job.type === 'DD' ? 'additional' : null };
+    if (job.type !== 'DD' && (p.section === 'testing' || p.section === 'cofferdams')) return 'iccpTesting@' + (p.unit || 0);
+    if (p.section === 'cofferdams') return 'cofferdams';
+    return m[p.section] || null;
+  }
+
   function isSplit(job, key) {
     const o = job.textSplit || {};
     return key in o ? !!o[key] : !/^findings/.test(key);
@@ -444,6 +480,7 @@
     iccpUnits.forEach((uu, ui) => {
       const t = ui ? ((job.tests || {}).more || [])[ui - 1] : (job.tests || {});
       if (!t) return;
+      if (!sectionOn(job, job.type === 'DD' ? 'undocking' : 'iccpTesting@' + ui)) return; // left out of the report
       const W = (w) => (iccpUnits.length > 1 ? `${w} (${uu.title || 'ICCP UNIT ' + (ui + 1)})` : w);
       const nomU = nominalVoltage({ iccpUnits: [iccpUnits[ui]] });
     // Undocking tests
@@ -487,7 +524,7 @@
     });
     // MGPS tests: displayed v measured current (± 0.5 A)
     ((job.tests || {}).mgps || []).forEach((m, mi) => {
-      if (!m) return;
+      if (!m || !sectionOn(job, 'mgpsTesting')) return;
       const name = (job.mgpsUnits || []).length > 1 ? ` (${((job.mgpsUnits || [])[mi] || {}).title || 'MGPS UNIT ' + (mi + 1)})` : '';
       for (const r of m.anodes || []) {
         const dd = parseReading(r.disp).num, mm = parseReading(r.meas).num;
@@ -495,7 +532,7 @@
       }
     });
     const cp = (job.tests || {}).cellPlot;
-    if (cp && cp.rows) {
+    if (cp && cp.rows && sectionOn(job, 'cellPlot')) {
       const hits = { under: [], over: [] };
       for (const r of cp.rows) for (const k of ['pOff', 'pOn', 'sOff', 'sOn']) {
         const c = classifyPotential(r[k], cp.electrode);
@@ -522,7 +559,7 @@
     for (const p of photos) lintText('photo caption', (p.title || '') + ' ' + (p.caption || ''), out);
     // notes under Photograph Index photos never print – they must be sorted into the text first
     if (job.type !== 'DD') {
-      const lost = photos.filter((p) => !['iccp_unit', 'mgps_unit'].includes(p.section) && String(p.caption || '').trim() && p.noteDone !== String(p.caption).trim());
+      const lost = photos.filter((p) => !['iccp_unit', 'mgps_unit'].includes(p.section) && String(p.caption || '').trim() && p.noteDone !== String(p.caption).trim() && (!photoSectionKey(job, p) || sectionOn(job, photoSectionKey(job, p))));
       if (lost.length) out.push({ level: 'warn', where: 'Text', msg: `${lost.length} photo note${lost.length > 1 ? 's are' : ' is'} not in the report (the Photograph Index shows titles only) – use "Photo notes" at the top of the Text page` });
     }
     return out;
@@ -530,7 +567,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, sectionOn, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

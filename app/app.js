@@ -25,9 +25,37 @@
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
     setTimeout(() => t.remove(), ms);
   }
+  // Longer jobs (anything Claude does, building the report) get the little boat; quick ones just a message.
+  const BOAT = `<svg class="boat" viewBox="0 0 260 130" aria-hidden="true">
+    <g class="puffs"><circle class="pf p1" cx="150" cy="30" r="6"/><circle class="pf p2" cx="150" cy="30" r="6"/><circle class="pf p3" cx="150" cy="30" r="6"/></g>
+    <g class="ship">
+      <path d="M58 78 L210 78 L198 98 Q196 102 190 102 L76 102 Q70 102 67 98 Z" fill="#0C2340"/>
+      <path d="M64 92 L203 92 L198 98 Q196 102 190 102 L76 102 Q70 102 67 98 Z" fill="#A8322D"/>
+      <rect x="70" y="72" width="128" height="6" fill="#0C2340"/>
+      <rect x="146" y="50" width="40" height="22" rx="2" fill="#fff"/>
+      <rect x="152" y="40" width="28" height="10" rx="2" fill="#fff"/>
+      <g fill="#2A6FB0"><rect x="150" y="55" width="6" height="5" rx="1"/><rect x="160" y="55" width="6" height="5" rx="1"/><rect x="170" y="55" width="6" height="5" rx="1"/><rect x="156" y="43" width="20" height="4" rx="1"/></g>
+      <path d="M142 36 h14 l-2 16 h-10 z" fill="#0C2340"/><rect x="142.6" y="40" width="13" height="4" fill="#A8322D"/>
+      <g fill="#F2B705"><rect x="82" y="62" width="16" height="10" rx="1"/><rect x="102" y="62" width="16" height="10" rx="1"/><rect x="122" y="62" width="16" height="10" rx="1"/></g>
+      <path d="M78 72 v-14 M78 58 l8 4" stroke="#EDF0F3" stroke-width="2" fill="none"/>
+    </g>
+    <g class="wv w1"><path d="M-260 100 q16 -9 32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 t32 0 V130 H-260 Z"/></g>
+    <g class="wv w2"><path d="M-260 108 q20 -8 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 V130 H-260 Z"/></g>
+  </svg>`;
+  const BOAT_LINES = ['Plotting a course…', 'Checking the reference cells…', 'Taking a sounding…', 'Reading the meters…', 'Inspecting the anodes…', 'Logging the readings…', 'Putting the kettle on…'];
   async function busy(msg, fn) {
-    const b = document.createElement('div'); b.className = 'busy'; b.textContent = msg; document.body.appendChild(b);
-    try { return await fn(); } catch (e) { console.error(e); alert(e.message || String(e)); } finally { b.remove(); }
+    const b = document.createElement('div'); b.className = 'busy';
+    let tick;
+    if (/claude|polish|read|sort|building|laying|frames/i.test(msg)) {
+      b.classList.add('voyage');
+      b.innerHTML = `<div class="bx">${BOAT}<div class="bmsg"></div><div class="bsub"></div></div>`;
+      b.querySelector('.bmsg').textContent = msg;
+      const sub = b.querySelector('.bsub'); let i = Math.floor(Math.random() * BOAT_LINES.length);
+      const next = () => { sub.textContent = BOAT_LINES[i++ % BOAT_LINES.length]; sub.classList.remove('in'); void sub.offsetWidth; sub.classList.add('in'); };
+      next(); tick = setInterval(next, 2600);
+    } else b.textContent = msg;
+    document.body.appendChild(b);
+    try { return await fn(); } catch (e) { console.error(e); alert(e.message || String(e)); } finally { clearInterval(tick); b.remove(); }
   }
 
   // ---------- saving ----------

@@ -9,6 +9,7 @@
 
   function remember() { if (S.view === 'job' && S.job) localStorage.setItem('cr-last', JSON.stringify({ id: S.job.id, step: S.step })); else localStorage.removeItem('cr-last'); }
   function go(step) { S.step = step; remember(); render(); window.scrollTo(0, 0); }
+  window.__goStep = go;
 
   // ---------- unconfirmed ("check me") bookkeeping ----------
   function confirmPath(p) { const u = S.job.unconfirmed || []; const i = u.indexOf(p); if (i >= 0) { u.splice(i, 1); return true; } return false; }
@@ -55,6 +56,24 @@
     if (p === 'dateStart' || p === 'dateEnd') { const d = $('#dateText'); if (d) d.textContent = RC.formatDateRange(S.job.dateStart, S.job.dateEnd) || '–'; }
     if (p === 'vessel.name' || p === 'vessel.imo') { const m = $('#vesselMatch'); if (m) m.innerHTML = A.vesselMatchHtml(); $('#title').textContent = (S.job.vessel.name || 'New report').toUpperCase(); }
     save();
+  });
+  // Tap a check on the Create report page: open that page (and test tab), scroll to the box and flash it
+  main.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-go]'); if (!g) return;
+    let go; try { go = JSON.parse(g.dataset.go); } catch (er) { return; }
+    if (go.tab) S.testTab = go.tab;
+    window.__goStep(go.step); // same as tapping the step, so Back still works
+    const find = () => { for (const sel of String(go.sel || '').split(/,\s*(?![^[]*\])/)) { try { const el = sel && main.querySelector(sel); if (el) return el; } catch (er) { /* bad selector */ } } return null; };
+    setTimeout(() => {
+      const el = find();
+      if (!el) { window.scrollTo(0, 0); return; }
+      for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+      const box = el.closest('.pc, label.f, tr, .cpos') || el;
+      box.scrollIntoView({ block: 'center' });
+      box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+      setTimeout(() => box.classList.remove('flash'), 2400);
+      if (/^(INPUT|TEXTAREA)$/.test(el.tagName) && !el.value) el.focus({ preventScroll: true });
+    }, 60);
   });
   main.addEventListener('change', async (e) => {
     const el = e.target;

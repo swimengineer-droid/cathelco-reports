@@ -236,6 +236,14 @@ td.bad input{color:var(--red);font-weight:600;background:#FBEDEC}
 .addpct{display:inline-flex;gap:6px;align-items:center}.addpct input{width:76px}
 .btn.clrt{color:var(--red);border-color:#E3C3C1}
 
+/* Tap a check to jump to it */
+button.warn.go{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border-top:0;border-right:0;border-bottom:0}
+button.warn.go:active{filter:brightness(.95)}
+.goarrow{margin-left:auto;font:600 26px/1 Barlow;color:var(--sea);padding-left:6px}
+.flash{animation:flash 2.2s ease-out}
+@keyframes flash{0%,35%{box-shadow:0 0 0 4px #F2B705;background-color:#FFF6D6}100%{box-shadow:0 0 0 4px transparent}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none;outline:3px solid #F2B705}}
+
 /* Sections in the report */
 .secpick{display:grid;gap:2px 16px}
 @media (min-width:640px){.secpick{grid-template-columns:1fr 1fr}}

@@ -133,7 +133,7 @@ Return JSON only: {"items":[{"photos":["<photo id>"],"target":"<section id>","te
     if (!PN.items && !P.length) return '';
     const s = A.settings(), T = targets(j);
     const title = (id) => { const p = (j.photos || []).find((x) => x.id === id); return p ? p.title || secLabel(j, p.section) : 'photo'; };
-    let h = `<div class="card" style="border:2px solid var(--blue)"><h2 style="margin-top:0">📷 Photo notes</h2>`;
+    let h = `<div class="card" id="photoNotesCard" style="border:2px solid var(--blue)"><h2 style="margin-top:0">📷 Photo notes</h2>`;
     if (!PN.items) {
       h += `<p style="margin-top:0">${P.length} photo note${P.length > 1 ? 's are' : ' is'} not in the report yet – the Photograph Index only shows photo titles. Sort them into the report sections:</p>
         <ul class="muted" style="margin:0 0 8px 18px;padding:0">${P.slice(0, 6).map((p) => `<li><b>${esc(p.title || secLabel(j, p.section))}</b> – ${esc(String(p.caption).trim().slice(0, 70))}${String(p.caption).trim().length > 70 ? '…' : ''}</li>`).join('')}${P.length > 6 ? `<li>…and ${P.length - 6} more</li>` : ''}</ul>

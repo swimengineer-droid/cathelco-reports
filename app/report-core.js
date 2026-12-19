@@ -435,8 +435,9 @@
   }
 
   // ---------- Text lint ----------
-  function lintText(name, text, out) {
+  function lintText(name, text, out0, go) {
     if (!text) return;
+    const out = go ? { push: (w) => out0.push({ ...w, go }) } : out0;
     if (text.includes('!')) out.push({ level: 'warn', where: name, msg: 'Contains an exclamation mark' });
     const noSpace = text.match(/\b\d+(?:\.\d+)?(?:V|A|Hz|mV|ph|Ω|MΩ|kΩ)\b/g);
     if (noSpace) out.push({ level: 'warn', where: name, msg: `Units without a space: ${[...new Set(noSpace)].slice(0, 4).join(', ')}` });
@@ -447,47 +448,61 @@
   }
 
   /** Returns a list of {level:'error'|'warn'|'info', where, msg}. Never changes the job. */
+  /** Where a data path is edited in the app: { step, tab, sel } – used to jump from a check to the box. */
+  function goTo(path) {
+    const sel = `[data-b="${path}"]`;
+    let m;
+    if ((m = /^tests\.more\.(\d+)\./.exec(path))) return { step: 'tests', tab: 'iccp:' + (+m[1] + 1), sel };
+    if ((m = /^tests\.mgps\.(\d+)\./.exec(path))) return { step: 'tests', tab: 'mgps:' + m[1], sel };
+    if (/^tests\.cellPlot/.test(path)) return { step: 'tests', tab: 'iccp:0', sel: `${sel}, .cposes` };
+    if (/^tests\./.test(path)) return { step: 'tests', tab: 'iccp:0', sel };
+    if (/^(iccpUnits|mgpsUnits)\./.test(path)) return { step: 'systems', sel };
+    if (/^signoff\./.test(path)) return { step: 'signoff', sel };
+    if (/^text\./.test(path)) return { step: 'text', sel };
+    if (/^photos\./.test(path)) return { step: 'photos', sel };
+    return { step: 'job', sel };
+  }
   function validate(job) {
     const out = [];
     const t = job.tests || {};
     const v = job.vessel || {};
-    if (!v.name) out.push({ level: 'error', where: 'Job', msg: 'Vessel name missing' });
-    if (v.imo && !/^\d{7}$/.test(String(v.imo).trim())) out.push({ level: 'warn', where: 'Job', msg: `IMO "${v.imo}" is not 7 digits` });
-    if (!job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'Attendance dates missing' });
-    if (job.dateEnd && job.dateStart && job.dateEnd < job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'End date is before start date' });
-    if (!(job.cover || {}).caRef) out.push({ level: 'warn', where: 'Job', msg: 'CA reference missing' });
-    for (const [k, lab] of [['caRef', 'CA reference'], ['yourRef', 'Your reference']]) if (/^\s*(tbc|tba|tbd|\?+|n\/?a)\s*$/i.test((job.cover || {})[k] || '')) out.push({ level: 'warn', where: 'Job', msg: `${lab} is still "${job.cover[k]}"` });
-    if (!String((job.cover || {}).customer || '').trim()) out.push({ level: 'warn', where: 'Job', msg: 'Customer missing (the cover has no Customer row)' });
+    if (!v.name) out.push({ level: 'error', where: 'Job', msg: 'Vessel name missing', go: goTo('vessel.name') });
+    if (v.imo && !/^\d{7}$/.test(String(v.imo).trim())) out.push({ level: 'warn', where: 'Job', msg: `IMO "${v.imo}" is not 7 digits`, go: goTo('vessel.imo') });
+    if (!job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'Attendance dates missing', go: goTo('dateStart') });
+    if (job.dateEnd && job.dateStart && job.dateEnd < job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'End date is before start date', go: goTo('dateEnd') });
+    if (!(job.cover || {}).caRef) out.push({ level: 'warn', where: 'Job', msg: 'CA reference missing', go: goTo('cover.caRef') });
+    for (const [k, lab] of [['caRef', 'CA reference'], ['yourRef', 'Your reference']]) if (/^\s*(tbc|tba|tbd|\?+|n\/?a)\s*$/i.test((job.cover || {})[k] || '')) out.push({ level: 'warn', where: 'Job', msg: `${lab} is still "${job.cover[k]}"`, go: goTo('cover.' + k) });
+    if (!String((job.cover || {}).customer || '').trim()) out.push({ level: 'warn', where: 'Job', msg: 'Customer missing (the cover has no Customer row)', go: goTo('cover.customer') });
     const seen = {};
     for (const [k, val] of Object.entries(job.text || {})) for (const line of String(val || '').split(/\r?\n/)) {
       const n = line.replace(/^[-•*▪]\s*|^\d+[.)]\s*/, '').replace(/[^a-z0-9]+/gi, ' ').trim().toLowerCase();
       if (n.length < 40) continue;
-      if (seen[n] && seen[n] !== 'reported') { out.push({ level: 'warn', where: 'Text', msg: `The same paragraph appears twice ("${line.trim().slice(0, 60)}…")` }); seen[n] = 'reported'; }
+      if (seen[n] && seen[n] !== 'reported') { out.push({ level: 'warn', where: 'Text', msg: `The same paragraph appears twice ("${line.trim().slice(0, 60)}…")`, go: goTo('text.' + k) }); seen[n] = 'reported'; }
       else if (!seen[n]) seen[n] = k;
     }
 
     // Copied fields not yet confirmed
     const unconf = (job.unconfirmed || []);
-    if (unconf.length) out.push({ level: 'warn', where: 'Systems', msg: `${unconf.length} field(s) copied from the vessel record are not confirmed yet (marked "check me")` });
+    if (unconf.length) out.push({ level: 'warn', where: 'Systems', msg: `${unconf.length} field(s) copied from the vessel record are not confirmed yet (marked "check me")`, go: { ...goTo(unconf[0]), sel: '.need, .chk.need, ' + goTo(unconf[0]).sel } });
 
     // Same serial on ICCP and MGPS
     const serialOf = (units) => (units || []).map((u) => ((u.fields || []).find((f) => /serial/i.test(f[0])) || [])[1]).filter(Boolean).map((s) => s.trim().toUpperCase());
     const iS = serialOf(job.iccpUnits), mS = serialOf(job.mgpsUnits);
-    if (job.include?.mgps && !mgpsGiven(job)) out.push({ level: 'info', where: 'Systems', msg: 'No MGPS system description given, so MGPS is left out of the report (description, inspection, output tests and the MGPS findings). Fill in the MGPS unit details to include it.' });
-    if (job.include?.iccp && job.include?.mgps) for (const s of iS) if (mS.includes(s)) out.push({ level: 'warn', where: 'Systems', msg: `Same serial number "${s}" on ICCP and MGPS units ${NDASH} check (copied template?)` });
+    if (job.include?.mgps && !mgpsGiven(job)) out.push({ level: 'info', where: 'Systems', msg: 'No MGPS system description given, so MGPS is left out of the report (description, inspection, output tests and the MGPS findings). Fill in the MGPS unit details to include it.', go: { step: 'systems', sel: '[data-b^="mgpsUnits.0.fields"]' } });
+    if (job.include?.iccp && job.include?.mgps) for (const s of iS) if (mS.includes(s)) out.push({ level: 'warn', where: 'Systems', msg: `Same serial number "${s}" on ICCP and MGPS units ${NDASH} check (copied template?)`, go: { step: 'systems', sel: '[data-b^="mgpsUnits.0.fields"]' } });
 
     // Days billed vs attendance dates
     const days = daysInclusive(job.dateStart, job.dateEnd);
     const so = job.signoff || {};
-    if (so.days && days && +so.days !== days) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off sheet says ${so.days} day(s) but the attendance dates cover ${days} day(s)` });
+    if (so.days && days && +so.days !== days) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off sheet says ${so.days} day(s) but the attendance dates cover ${days} day(s)`, go: goTo('signoff.days') });
     if (so.attendanceDates && job.dateStart) {
       const nums = (so.attendanceDates.match(/\d{1,2}/g) || []).map(Number);
       const a = parseISO(job.dateStart), b = parseISO(job.dateEnd) || a;
-      if (nums.length && !nums.includes(a.getUTCDate())) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off attendance dates "${so.attendanceDates}" do not include the start day ${a.getUTCDate()}` });
-      else if (nums.length > 1 && !nums.includes(b.getUTCDate())) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off attendance dates "${so.attendanceDates}" do not include the end day ${b.getUTCDate()}` });
+      if (nums.length && !nums.includes(a.getUTCDate())) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off attendance dates "${so.attendanceDates}" do not include the start day ${a.getUTCDate()}`, go: goTo('signoff.attendanceDates') });
+      else if (nums.length > 1 && !nums.includes(b.getUTCDate())) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off attendance dates "${so.attendanceDates}" do not include the end day ${b.getUTCDate()}`, go: goTo('signoff.attendanceDates') });
     }
-    if (so.vessel && v.name && so.vessel.trim().toUpperCase() !== v.name.trim().toUpperCase()) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off vessel "${so.vessel}" differs from job vessel "${v.name}"` });
-    if (so.caRef && job.cover?.caRef && so.caRef.replace(/\D/g, '') !== String(job.cover.caRef).replace(/\D/g, '')) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off CA ref "${so.caRef}" differs from job CA ref "${job.cover.caRef}"` });
+    if (so.vessel && v.name && so.vessel.trim().toUpperCase() !== v.name.trim().toUpperCase()) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off vessel "${so.vessel}" differs from job vessel "${v.name}"`, go: goTo('signoff.vessel') });
+    if (so.caRef && job.cover?.caRef && so.caRef.replace(/\D/g, '') !== String(job.cover.caRef).replace(/\D/g, '')) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off CA ref "${so.caRef}" differs from job CA ref "${job.cover.caRef}"`, go: goTo('signoff.caRef') });
 
     // Per-unit ICCP tests (unit 1 lives in job.tests, further units in job.tests.more)
     const iccpUnits = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
@@ -497,42 +512,43 @@
       if (!sectionOn(job, job.type === 'DD' ? 'undocking' : 'iccpTesting@' + ui)) return; // left out of the report
       const W = (w) => (iccpUnits.length > 1 ? `${w} (${uu.title || 'ICCP UNIT ' + (ui + 1)})` : w);
       const nomU = nominalVoltage({ iccpUnits: [iccpUnits[ui]] });
+      const B = ui ? `tests.more.${ui - 1}` : 'tests', G = (p) => ({ step: 'tests', tab: 'iccp:' + ui, sel: p.endsWith('*') ? `[data-b^="${B}.${p.slice(0, -1)}"]` : `[data-b="${B}.${p}"]` });
     // Undocking tests
-    for (const grp of t.undocking || []) for (const r of grp.rows || []) {
+    (t.undocking || []).forEach((grp, gi) => (grp.rows || []).forEach((r, ri) => {
       const p = isEarthRow(r.no) || /n\/a/i.test(r.type || '') ? earthProblem(r.value) : insulationProblem(r.value);
-      if (p) out.push({ level: 'error', where: W('Undocking tests'), msg: `${r.no}: ${p}` });
-    }
+      if (p) out.push({ level: 'error', where: W('Undocking tests'), msg: `${r.no}: ${p}`, go: G(`undocking.${gi}.rows.${ri}.value`) });
+    }));
     // RCV tests
-    for (const r of t.earth || []) { const p = earthProblem(r.v); if (p) out.push({ level: 'error', where: W('Earth continuity'), msg: `${r.m}: ${p}` }); }
-    for (const r of t.backEmf || []) { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: W('Anode back EMF'), msg: `Anode ${r.n}: ${p}` }); }
-    for (const r of t.refCells || []) { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: W('Reference cells'), msg: `Ref. cell ${r.n}: ${p}` }); }
+    (t.earth || []).forEach((r, i) => { const p = earthProblem(r.v); if (p) out.push({ level: 'error', where: W('Earth continuity'), msg: `${r.m}: ${p}`, go: G(`earth.${i}.v`) }); });
+    (t.backEmf || []).forEach((r, i) => { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: W('Anode back EMF'), msg: `Anode ${r.n}: ${p}`, go: G(`backEmf.${i}.res`) }); });
+    (t.refCells || []).forEach((r, i) => { const p = insulationProblem(r.res); if (p) out.push({ level: 'error', where: W('Reference cells'), msg: `Ref. cell ${r.n}: ${p}`, go: G(`refCells.${i}.res`) }); });
     const nom = nomU;
-    if (nom) for (const r of t.mains || []) {
-      if (/g$/i.test((r.m || '').trim())) continue;
+    if (nom) (t.mains || []).forEach((r, i) => {
+      if (/g$/i.test((r.m || '').trim())) return;
       const n = parseReading(r.v).num;
-      if (n != null && Math.abs(n - nom) / nom > 0.1) out.push({ level: 'warn', where: W('Mains input'), msg: `${r.m} = ${n} V is more than 10 % from the ${nom} V nominal input` });
-    }
+      if (n != null && Math.abs(n - nom) / nom > 0.1) out.push({ level: 'warn', where: W('Mains input'), msg: `${r.m} = ${n} V is more than 10 % from the ${nom} V nominal input`, go: G(`mains.${i}.v`) });
+    });
     if ((t.manual || []).length >= 2) {
       const first = t.manual[0], last = t.manual[t.manual.length - 1];
       (first.refs || []).forEach((x, i) => {
         const a = parseReading(x).num, b = parseReading((last.refs || [])[i]).num;
-        if (a != null && b != null && b >= a) out.push({ level: 'warn', where: W('Manual mode'), msg: `Ref. cell ${i + 1} did not fall as output increased (${x} → ${last.refs[i]} mV)` });
+        if (a != null && b != null && b >= a) out.push({ level: 'warn', where: W('Manual mode'), msg: `Ref. cell ${i + 1} did not fall as output increased (${x} → ${last.refs[i]} mV)`, go: G('manual.*') });
       });
     }
     const loads = (t.loadShare || []).map((r) => parseReading(r.a).num).filter((n) => n != null && n > 0);
     if (loads.length > 1) {
       const mx = Math.max(...loads), mn = Math.min(...loads);
-      if ((mx - mn) / mx > 0.3) out.push({ level: 'info', where: W('Load share'), msg: 'Load share differs by more than 30 % between anodes ' + NDASH + ' mention it in the findings' });
+      if ((mx - mn) / mx > 0.3) out.push({ level: 'info', where: W('Load share'), msg: 'Load share differs by more than 30 % between anodes ' + NDASH + ' mention it in the findings', go: G('loadShare.*') });
     }
     if (job.type !== 'DD' && (job.include || {}).iccp) {
       const vals = [...(t.mains || []).map((r) => r.v), ...(t.backEmf || []).map((r) => r.emf), ...(t.refCells || []).map((r) => r.pot), ...Object.values(t.auto || {}).flat(), ...(t.manual || []).flatMap((r) => [r.v, r.a]), ...(t.loadShare || []).map((r) => r.a)];
-      if (!vals.some((v) => String(v || '').trim())) out.push({ level: 'info', where: W('Testing'), msg: 'No test readings entered – the report shows comments only for this unit' });
+      if (!vals.some((v) => String(v || '').trim())) out.push({ level: 'info', where: W('Testing'), msg: 'No test readings entered – the report shows comments only for this unit', go: G('mains.*') });
       const un = (t.checklist || []).filter((c) => !String(c.a || '').trim()).length;
-      if (un && un < (t.checklist || []).length) out.push({ level: 'warn', where: W('Checklist'), msg: `${un} checklist question(s) not answered` });
+      if (un && un < (t.checklist || []).length) out.push({ level: 'warn', where: W('Checklist'), msg: `${un} checklist question(s) not answered`, go: G(`checklist.${(t.checklist || []).findIndex((c) => !String(c.a || '').trim())}.a`) });
     }
     (t.checklist || []).forEach((c, i) => {
       const d = CHECKLIST[i];
-      if (d && d.bad && d.bad.test(c.a || '')) out.push({ level: 'info', where: W('Checklist'), msg: `"${d.q}" answered "${c.a}" ${NDASH} make sure the findings explain this` });
+      if (d && d.bad && d.bad.test(c.a || '')) out.push({ level: 'info', where: W('Checklist'), msg: `"${d.q}" answered "${c.a}" ${NDASH} make sure the findings explain this`, go: G(`checklist.${i}.a`) });
     });
 
     });
@@ -540,10 +556,10 @@
     ((job.tests || {}).mgps || []).forEach((m, mi) => {
       if (!m || !sectionOn(job, 'mgpsTesting')) return;
       const name = (job.mgpsUnits || []).length > 1 ? ` (${((job.mgpsUnits || [])[mi] || {}).title || 'MGPS UNIT ' + (mi + 1)})` : '';
-      for (const r of m.anodes || []) {
+      (m.anodes || []).forEach((r, ai) => {
         const dd = parseReading(r.disp).num, mm = parseReading(r.meas).num;
-        if (dd != null && mm != null && Math.abs(dd - mm) > 0.5) out.push({ level: 'warn', where: 'MGPS current' + name, msg: `${r.n}: displayed ${dd} A but measured ${mm} A (more than 0.5 A apart)` });
-      }
+        if (dd != null && mm != null && Math.abs(dd - mm) > 0.5) out.push({ level: 'warn', where: 'MGPS current' + name, msg: `${r.n}: displayed ${dd} A but measured ${mm} A (more than 0.5 A apart)`, go: goTo(`tests.mgps.${mi}.anodes.${ai}.meas`) });
+      });
     });
     const cp = (job.tests || {}).cellPlot;
     if (cp && cp.rows && sectionOn(job, 'cellPlot')) {
@@ -552,13 +568,14 @@
         const c = classifyPotential(r[k], cp.electrode);
         if (c === 'under' || c === 'over') hits[c].push(`${r.pos} ${k.startsWith('p') ? 'Port' : 'Stbd'} ${k.endsWith('On') ? 'ON' : 'OFF'} ${r[k]} mV`);
       }
-      for (const c of ['under', 'over']) if (hits[c].length) out.push({ level: 'info', where: 'Cell plot', msg: `${hits[c].length} reading(s) show ${c}-protection: ${hits[c].join(', ')}` });
+      for (const c of ['under', 'over']) if (hits[c].length) out.push({ level: 'info', where: 'Cell plot', msg: `${hits[c].length} reading(s) show ${c}-protection: ${hits[c].join(', ')}`, go: { step: 'tests', tab: 'iccp:0', sel: '.cposes' } });
     }
     // Photos
     const photos = job.photos || [];
-    if (!photos.length) out.push({ level: 'warn', where: 'Photos', msg: 'No photos taken yet' });
-    for (const p of photos) if (!p.title && !p.caption) out.push({ level: 'warn', where: 'Photos', msg: `A photo in "${p.section}" has no title or caption` });
-    if (!job.vesselPhotoId) out.push({ level: 'warn', where: 'Vessel photo', msg: 'No vessel photo on the cover' });
+    if (!photos.length) out.push({ level: 'warn', where: 'Photos', msg: 'No photos taken yet', go: { step: 'photos' } });
+    const secLabel = (k) => ((((g.AppData || {}).PHOTO_SECTIONS || {})[job.type] || []).find((x) => x.key === k) || {}).label || k;
+    photos.forEach((p, i) => { if (!p.title && !p.caption) out.push({ level: 'warn', where: 'Photos', msg: `A photo in "${secLabel(p.section)}" has no title or caption`, go: goTo(`photos.${i}.title`) }); });
+    if (!job.vesselPhotoId) out.push({ level: 'warn', where: 'Vessel photo', msg: 'No vessel photo on the cover', go: { step: 'job', sel: '[data-sec="vessel"]' } });
 
     // Text
     const secName = (key) => {
@@ -569,19 +586,22 @@
       const kind = /mgps/i.test(k) ? 'mgpsUnits' : 'iccpUnits';
       return `${lab} (${((job[kind] || [])[+n] || {}).title || 'unit ' + (+n + 1)})`;
     };
-    for (const [k, val] of Object.entries(job.text || {})) lintText(secName(k), val, out);
-    for (const p of photos) lintText('photo caption', (p.title || '') + ' ' + (p.caption || ''), out);
+    for (const [k, val] of Object.entries(job.text || {})) lintText(secName(k), val, out, goTo('text.' + k));
+    photos.forEach((p, i) => { // jump to whichever box holds the problem
+      const inTitle = []; lintText('', p.title || '', inTitle);
+      lintText(p.title ? `Photo "${p.title}"` : `Photo in ${secLabel(p.section)}`, (p.title || '') + ' ' + (p.caption || ''), out, goTo(inTitle.length ? `photos.${i}.title` : `photos.${i}.caption`));
+    });
     // notes under Photograph Index photos never print – they must be sorted into the text first
     if (job.type !== 'DD') {
       const lost = photos.filter((p) => !['iccp_unit', 'mgps_unit'].includes(p.section) && String(p.caption || '').trim() && p.noteDone !== String(p.caption).trim() && (!photoSectionKey(job, p) || sectionOn(job, photoSectionKey(job, p))));
-      if (lost.length) out.push({ level: 'warn', where: 'Text', msg: `${lost.length} photo note${lost.length > 1 ? 's are' : ' is'} not in the report (the Photograph Index shows titles only) – use "Photo notes" at the top of the Text page` });
+      if (lost.length) out.push({ level: 'warn', where: 'Text', msg: `${lost.length} photo note${lost.length > 1 ? 's are' : ' is'} not in the report (the Photograph Index shows titles only) – use "Photo notes" at the top of the Text page`, go: { step: 'text', sel: '#photoNotesCard' } });
     }
     return out;
   }
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

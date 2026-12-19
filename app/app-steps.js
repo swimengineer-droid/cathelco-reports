@@ -287,8 +287,8 @@
       <p class="muted" style="margin-top:0">Untick a section to leave it out of the Word report, the PDF and the preview – its photos and checks are left out too. Nothing you have entered is deleted.</p>
       ${S.job.include.mgps && !RC.mgpsGiven(S.job) ? '<div class="warn">No MGPS system description given, so MGPS is left out of the report. Fill in the MGPS unit details on the Systems page to include it.</div>' : ''}
       <div class="secpick">${secs.map((x) => `<label class="tick"><input type="checkbox" data-omit="${esc(x.key)}" ${RC.sectionOn(S.job, x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</div></details>
-      <div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically.</p>
-      ${w.length ? w.map((x) => `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`).join('') : '<div class="warn info">No problems found.</div>'}</div>
+      <div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically. Tap one to go to it.</p>
+      ${w.length ? w.map((x) => x.go ? `<button type="button" class="warn go ${x.level}" data-go="${esc(JSON.stringify(x.go))}"><span><b>${esc(x.where)}:</b> ${esc(x.msg)}</span><span class="goarrow" aria-hidden="true">›</span></button>` : `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`).join('') : '<div class="warn info">No problems found.</div>'}</div>
       <div class="card"><h2>Report</h2>
       <p>Look through the pages first, then create the Word report to share or save.</p>
       <div class="btns"><button class="btn blue wide" data-pv="open">Preview the report</button></div>

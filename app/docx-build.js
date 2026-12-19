@@ -538,7 +538,7 @@
 
     // ---------- package ----------
     const T = g.CATHELCO_TEMPLATE;
-    const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId7"/><w:footerReference w:type="default" r:id="rId8"/><w:footerReference w:type="first" r:id="rId9"/><w:pgSz w:w="11907" w:h="16840" w:orient="portrait"/><w:pgMar w:top="1580" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="510" w:gutter="0"/><w:pgNumType/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>';
+    const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId7"/><w:footerReference w:type="default" r:id="rId8"/><w:footerReference w:type="first" r:id="rId9"/><w:pgSz w:w="11907" w:h="16840" w:orient="portrait"/><w:pgMar w:top="1640" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="510" w:gutter="0"/><w:pgNumType/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>';
     // Word needs a paragraph after a final table; keep it 1 pt high so a full last page can't spill onto a blank one
     const endPara = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
     const documentXml = T.docRoot + '<w:body>' + out.join('') + endPara + sect + '</w:body></w:document>';

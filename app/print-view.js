@@ -8,8 +8,8 @@
   #print,#print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #print{font:10pt/1.32 Arial,Helvetica,sans-serif;color:#1E2633}
   #print table.page{width:100%;border-collapse:collapse}
-  #print table.page>thead td{height:18.5mm;vertical-align:top;padding:4mm 0 0 6mm}
-  #print table.page>thead img{height:21mm;display:block;margin-bottom:-6.5mm} /* the logo image has blank space under the lettering */
+  #print table.page>thead td{height:21.5mm;vertical-align:top;padding:2.3mm 0 0 5.4mm}
+  #print table.page>thead img{width:44mm;height:auto;display:block} /* trimmed logo, same size and place as the Word header */
   #print table.page>tfoot td{height:24mm;text-align:center;vertical-align:bottom}
   #print table.page>tfoot img{width:118mm}
   #print .body{padding:0 25.4mm}
@@ -312,7 +312,7 @@
         o += `<table class="idx">${rows}</table>`;
       }
     }
-    return `<style>${CSS}</style><table class="page"><thead><tr><td><img src="logo.png" alt="Cathelco"></td></tr></thead><tfoot><tr><td><img src="footer.png" alt=""></td></tr></tfoot><tbody><tr><td><div class="body">${o}</div></td></tr></tbody></table>`;
+    return `<style>${CSS}</style><table class="page"><thead><tr><td><img src="logo-h.png" alt="Cathelco"></td></tr></thead><tfoot><tr><td><img src="footer.png" alt=""></td></tr></tfoot><tbody><tr><td><div class="body">${o}</div></td></tr></tbody></table>`;
   }
 
   g.PrintView = { html };

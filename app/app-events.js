@@ -258,7 +258,7 @@
     delvphoto() { S.job.vesselPhotoId = null; save(); render(); },
     qc(b) {
       const p = S.job.photos[+b.dataset.i];
-      let q = D.QUICK_CAPTIONS[+b.dataset.q]; q = q.charAt(0).toUpperCase() + q.slice(1) + '.';
+      let q = D.quickCaptions((S.job.photos[+b.dataset.i] || {}).section)[+b.dataset.q]; q = q.charAt(0).toUpperCase() + q.slice(1) + (/[.!?]$/.test(q) ? '' : '.');
       p.caption = (p.caption && p.caption.trim() ? p.caption.trim() + '\n' : '') + q; save(); render();
     },
     async rot(b) {

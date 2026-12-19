@@ -99,11 +99,10 @@
       content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await AppStore.blobToBase64(im.blob) } });
     }
     const SL = slots(t), TB = tables(t);
-    const secTitles = SECS(t).flatMap((k) => ((D.PHOTO_SECTIONS[S.job.type] || []).find((s) => s.key === k) || { titles: [] }).titles);
     content.push({ type: 'text', text: JSON.stringify({
       unit: unitName(t), referenceCellsOnDisplay: t.kind === 'iccp' ? Math.max(1, +(getP(S.job, baseOf(t.ui)) || {}).refCount || 2) : undefined,
       boxes: SL.map((s) => ({ id: s.id, label: s.label, unit: s.unit, current: String(getP(S.job, s.id) || '') })),
-      tablesThatCanTakeNewRows: Object.keys(TB), photoTitleChoices: secTitles,
+      tablesThatCanTakeNewRows: Object.keys(TB),
     }) });
     const system = `You read test results from photos taken by a Cathelco ICCP / MGPS service engineer: multimeter and clamp-meter screens, insulation testers, and the control panel display.
 Put each reading you can read clearly into the matching box (by "id"). Rules:
@@ -113,8 +112,7 @@ Put each reading you can read clearly into the matching box (by "id"). Rules:
 - Video frames of one video are in time order; take the settled value, not one that is still changing.
 - If a reading clearly belongs to a table row that does not exist yet (e.g. anode 3 when the form only has anodes 1–2), put it in "extra" for one of tablesThatCanTakeNewRows.
 - If you can read a value but cannot tell which box it belongs to, put it in "unread" with what you saw.
-- For each NEW photo (not saved photos, not video frames) suggest a title from photoTitleChoices.
-Return JSON only: {"readings":[{"box":"<id>","value":"<as displayed>","photo":<photo number>}],"extra":[{"table":"<name>","row":"<anode / cell number>","values":{"<column>":"<value>"},"photo":<n>}],"unread":[{"photo":<n>,"saw":"<what was visible>"}],"titles":[{"photo":<n>,"title":"<title>"}]}
+Return JSON only: {"readings":[{"box":"<id>","value":"<as displayed>","photo":<photo number>}],"extra":[{"table":"<name>","row":"<anode / cell number>","values":{"<column>":"<value>"},"photo":<n>}],"unread":[{"photo":<n>,"saw":"<what was visible>"}]}
 Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a · mgpsAnodes: set, disp, meas.`;
     const out = await AppStore.claude({ system, content, maxTokens: 4000 });
     const s = out.indexOf('{'), e = out.lastIndexOf('}');
@@ -152,17 +150,6 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
       const ri = arr.length - 1;
       for (const c of tb.cols) if (x.values[c] != null && String(x.values[c]).trim()) { row[c] = tidy(String(x.values[c]).trim(), { emf: 'mV', pot: 'mV', a: 'A', set: 'A', disp: 'A', meas: 'A' }[c] || ''); mark(`${tb.path}.${ri}.${c}`); n++; }
     }
-    // new photos (not videos) go into the report's test photos for this unit
-    if (TR.addToReport) {
-      const sec = SECS(t)[0];
-      for (const [fi, f] of TR.newFiles.entries()) {
-        if (/^video\//.test(f.type)) continue;
-        const ph = await AppStore.savePhoto(f, {});
-        S.thumbs[ph.id] = ph.thumb;
-        j.photos.push({ id: ph.id, section: sec, unit: t.ui, title: TR.titles[fi] || '', caption: '', w: ph.w, h: ph.h });
-      }
-      if (ST.normaliseOrder) ST.normaliseOrder(j);
-    }
     reset();
     A.save(); A.render();
     A.toast(n ? `Added ${n} reading${n > 1 ? 's' : ''} – marked "check me" until you look at them.` : 'Nothing added.', 5000);
@@ -182,8 +169,7 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
       h += `<p>Claude reads the meters and the panel display in your photos or a video and fills in the ${esc(unitName(t))} test boxes. You check each reading before it is added.</p>
         <div class="btns">${saved.length ? `<button class="btn blue" data-tr="saved" ${s.apiKey ? '' : 'disabled'}>Read my ${saved.length} test photo${saved.length > 1 ? 's' : ''}</button>` : ''}
         <button class="btn ghost" data-tr="cam">Take photos</button><button class="btn ghost" data-tr="pick">Add photos or a video</button></div>
-        ${nNew ? `<p class="muted">${nNew} new file${nNew > 1 ? 's' : ''} added${nVid ? ` (${nVid} video – read as still frames, not added to the report)` : ''}.</p>
-          <label class="tick"><input type="checkbox" data-tr-add ${TR.addToReport ? 'checked' : ''}> Add the new photos to the report's test photos</label>
+        ${nNew ? `<p class="muted">${nNew} file${nNew > 1 ? 's' : ''} ready to read${nVid ? ` (${nVid} video, read as still frames)` : ''}. They are only read for the readings – nothing is added to the report.</p>
           <div class="btns"><button class="btn blue" data-tr="new" ${s.apiKey ? '' : 'disabled'}>Read ${nNew} new file${nNew > 1 ? 's' : ''}${saved.length ? ` and my ${saved.length} saved photos` : ''}</button><button class="btn ghost" data-tr="clear">Clear</button></div>` : ''}
         ${TR.err ? `<div class="warn error">${esc(TR.err)}</div>` : ''}
         ${s.apiKey ? '' : '<p class="muted">Reading needs a Claude API key (Settings) and signal.</p>'}`;
@@ -229,7 +215,6 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
     const el = e.target;
     if (el.dataset.trOn != null && TR.items) TR.items[+el.dataset.trOn].on = el.checked;
     if (el.dataset.trEx != null) TR.extra[+el.dataset.trEx].on = el.checked;
-    if (el.hasAttribute('data-tr-add')) TR.addToReport = el.checked;
   });
   main.addEventListener('input', (e) => { const el = e.target; if (el.dataset.trVal != null && TR.items) { TR.items[+el.dataset.trVal].value = el.value; TR.items[+el.dataset.trVal].on = true; const c = main.querySelector(`[data-tr-on="${el.dataset.trVal}"]`); if (c) c.checked = true; } });
 

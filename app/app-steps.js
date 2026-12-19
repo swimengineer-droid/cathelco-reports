@@ -14,7 +14,7 @@
     return `<div class="pc"><img src="${S.thumbs[p.id] || ''}" alt="">
       <div class="pcb"><input data-b="photos.${idx}.title" value="${esc(p.title)}" placeholder="Title (bold)" list="dl-t-${p.section}">
       <textarea data-b="photos.${idx}.caption" placeholder="Short note / caption">${esc(p.caption)}</textarea>
-      <details><summary class="muted" style="cursor:pointer;margin:2px 0">Quick captions</summary><div class="chips">${D.QUICK_CAPTIONS.map((q, qi) => `<button class="chip" data-act="qc" data-i="${idx}" data-q="${qi}">${esc(q)}</button>`).join('')}</div></details>
+      <details><summary class="muted" style="cursor:pointer;margin:2px 0">Quick captions</summary><div class="chips">${D.quickCaptions(p.section).map((q, qi) => `<button class="chip" data-act="qc" data-i="${idx}" data-q="${qi}">${esc(q)}</button>`).join('')}</div></details>
       <div class="btns" style="margin:4px 0 0"><button class="btn ghost sm" data-act="rot" data-i="${idx}" data-d="-1">↺</button><button class="btn ghost sm" data-act="rot" data-i="${idx}" data-d="1">↻</button>
       <button class="btn ghost sm" data-act="mv" data-i="${idx}" data-d="-1">▲</button><button class="btn ghost sm" data-act="mv" data-i="${idx}" data-d="1">▼</button>
       ${units && units.length > 1 ? `<select data-act-change="moveunit" data-i="${idx}" style="width:auto;padding:5px">${units.map((u, ui) => `<option value="${ui}" ${Math.min(p.unit || 0, units.length - 1) === ui ? 'selected' : ''}>${esc(u.title || 'UNIT ' + (ui + 1))}</option>`).join('')}</select>` : ''}
@@ -42,7 +42,10 @@
           <tr><th>Stbd</th>${uin(P + '.sOff', 'mV', { neg: true, check: 'cp' })}${uin(P + '.sOn', 'mV', { neg: true, check: 'cp' })}</tr></table></div>`; }).join('')}</div>
       <datalist id="dl-cpos"><option>Bow<option>Forward<option>Forward hold<option>Midships<option>Engine room<option>Aft<option>Stern<option>Rudder</datalist>
       <button class="btn ghost sm" data-act="addobj" data-p="tests.cellPlot.rows" data-tpl='{"pos":"","pOff":"","pOn":"","sOff":"","sOn":""}'>+ Add position</button>
-      <label class="tick" style="margin:12px 0 8px"><input type="checkbox" data-bc="tests.cellPlot.diagram" ${t.cellPlot.diagram !== false ? 'checked' : ''}> Show the results on a vessel diagram in the report</label>
+      <div class="systems-pick" style="margin-top:12px"><span>Show the results in the report as</span>
+        <label class="tick"><input type="checkbox" data-bc="tests.cellPlot.table" ${t.cellPlot.table !== false ? 'checked' : ''}> Table</label>
+        <label class="tick"><input type="checkbox" data-bc="tests.cellPlot.diagram" ${t.cellPlot.diagram !== false ? 'checked' : ''}> Vessel diagram</label></div>
+      ${t.cellPlot.table === false && t.cellPlot.diagram === false ? '<div class="warn warn">Neither is ticked – the report will show the recommended levels and your notes only.</div>' : ''}
       ${t.cellPlot.diagram !== false ? `<div class="graph vplot">${vplot(t.cellPlot)}</div>` : ''}`;
   }
   function stepPhotos() {
@@ -145,6 +148,14 @@
     return bar + html + (k === 'iccp' ? cp : '');
   }
 
+  /** Mains input voltages as a compact grid, three to a row (phase to phase, then phase to ground). */
+  function mainsGrid(B, t) {
+    const rows = t.mains || [], chunks = [];
+    for (let i = 0; i < rows.length; i += 3) chunks.push(rows.slice(i, i + 3).map((r, k) => i + k));
+    return `<table class="ed mains">${chunks.map((c) => `<tr class="ml">${c.map((i) => `<td>${inp(`${B}.mains.${i}.m`, { list: 'dl-mainsm' })}</td>`).join('')}${'<td></td>'.repeat(3 - c.length)}</tr>
+      <tr>${c.map((i) => uin(`${B}.mains.${i}.v`, 'V')).join('')}${'<td></td>'.repeat(3 - c.length)}</tr>`).join('')}</table>
+      <div class="btns" style="margin:4px 0 10px"><button class="btn ghost sm" data-act="addobj" data-p="${B}.mains" data-tpl='{"m":"","v":""}'>+ Reading</button>${rows.length ? `<button class="btn ghost sm" data-act="delrow" data-p="${B}.mains" data-i="${rows.length - 1}">Remove last</button>` : ''}</div>`;
+  }
   function iccpTestsHtml(B) {
     const j = S.job, t = getP(j, B);
     if (j.type === 'DD') {
@@ -153,7 +164,7 @@
         (t.undocking || []).map((g, gi) => `<div class="card"><div class="tbar"><input data-b="${B}.undocking.${gi}.group" value="${esc(g.group)}" list="dl-grp"><button class="btn red sm" data-act="delrow" data-p="${B}.undocking" data-i="${gi}">✕</button></div>
         <datalist id="dl-grp"><option>AFT<option>FORWARD<option>PORT<option>STARBOARD</datalist>
         <table class="ed"><tr><th>Anode / electrode no.</th><th>Type</th><th>Resistance</th><th></th></tr>
-        ${(g.rows || []).map((r, ri) => { const base = `${B}.undocking.${gi}.rows.${ri}`; const earth = RC.isEarthRow(r.no) || /n\/a/i.test(r.type || ''); return `<tr><td>${inp(base + '.no')}</td><td>${inp(base + '.type', { list: 'dl-eqtype' })}</td>${uin(base + '.value', '', { check: earth ? 'earth' : 'ins', list: 'dl-ol', ph: earth ? '< 0.2' : 'O.L. / 19 MΩ' })}${delBtn(`${B}.undocking.${gi}.rows`, ri)}</tr>`; }).join('')}</table>
+        ${(g.rows || []).map((r, ri) => { const base = `${B}.undocking.${gi}.rows.${ri}`; const earth = RC.isEarthRow(r.no) || /n\/a/i.test(r.type || ''); return `<tr><td>${inp(base + '.no', { list: 'dl-undno' })}</td><td>${inp(base + '.type', { list: 'dl-hulltype' })}</td>${uin(base + '.value', '', { check: earth ? 'earth' : 'ins', list: earth ? 'dl-earth' : 'dl-ins', ph: earth ? '< 0.2' : 'O.L. / 19 MΩ' })}${delBtn(`${B}.undocking.${gi}.rows`, ri)}</tr>`; }).join('')}</table>
         <button class="btn ghost sm" data-act="addobj" data-p="${B}.undocking.${gi}.rows" data-tpl='{"no":"","type":"","value":""}'>+ Add row</button></div>`).join('') +
         `<button class="btn ghost" data-act="addobj" data-p="${B}.undocking" data-tpl='{"group":"FORWARD","rows":[]}'>+ Add group (e.g. FORWARD)</button>
         <p class="muted">Type values like <b>O.L.</b>, <b>&lt; 0.2</b> (Ω added), <b>19 MΩ</b>, <b>350 kΩ</b>. Flags turn red when a value is out of range.</p>`;
@@ -161,15 +172,14 @@
     const nRef = Math.max(1, +t.refCount || 2);
     const refTds = (base) => Array.from({ length: nRef }, (_, i) => uin(`${base}.refs.${i}`, 'mV', { neg: true })).join('');
     return `<div class="card"><h2>System checklist</h2><button class="btn blue sm" data-act="fillchecklist">Fill serial / size from ICCP unit</button>
-      <table class="ed">${(t.checklist || []).map((c, i) => `<tr><td style="width:58%;font-size:13px">${esc((RC.CHECKLIST[i] || {}).q || c.q)}</td><td>${inp(`${B}.checklist.${i}.a`, { list: 'dl-yesno' })}${/\?$/.test((RC.CHECKLIST[i] || {}).q || '') ? `<div style="display:flex;gap:4px;margin-top:3px"><button class="btn ghost sm" data-act="setval" data-p="${B}.checklist.${i}.a" data-v="Yes">Yes</button><button class="btn ghost sm" data-act="setval" data-p="${B}.checklist.${i}.a" data-v="No">No</button></div>` : ''}</td></tr>`).join('')}</table></div>
+      <table class="ed">${(t.checklist || []).map((c, i) => `<tr><td style="width:58%;font-size:13px">${esc((RC.CHECKLIST[i] || {}).q || c.q)}</td><td>${inp(`${B}.checklist.${i}.a`, { list: 'dl-cl-' + i })}${/\?$/.test((RC.CHECKLIST[i] || {}).q || '') ? `<div style="display:flex;gap:4px;margin-top:3px"><button class="btn ghost sm" data-act="setval" data-p="${B}.checklist.${i}.a" data-v="Yes">Yes</button><button class="btn ghost sm" data-act="setval" data-p="${B}.checklist.${i}.a" data-v="No">No</button></div>` : ''}</td></tr>`).join('')}</table></div>
       <div class="card"><h2>Unit switched off, cables disconnected</h2>
-      <h3>Mains input voltage</h3><table class="ed"><tr><th>Measurement</th><th>Voltage</th><th></th></tr>${(t.mains || []).map((r, i) => `<tr><td>${inp(`${B}.mains.${i}.m`)}</td>${uin(`${B}.mains.${i}.v`, 'V')}${delBtn(`${B}.mains`, i)}</tr>`).join('')}</table>
-      <button class="btn ghost sm" data-act="addobj" data-p="${B}.mains" data-tpl='{"m":"","v":""}'>+ Row</button>
-      <h3>Anode back EMF</h3><table class="ed"><tr><th>Anode</th><th>Back EMF</th><th>Resistance</th><th></th></tr>${(t.backEmf || []).map((r, i) => `<tr><td style="width:60px">${inp(`${B}.backEmf.${i}.n`)}</td>${uin(`${B}.backEmf.${i}.emf`, 'mV')}${uin(`${B}.backEmf.${i}.res`, '', { check: 'ins', list: 'dl-ol' })}${delBtn(`${B}.backEmf`, i)}</tr>`).join('')}</table>
+      <h3>Mains input voltage</h3>${mainsGrid(B, t)}
+      <h3>Anode back EMF</h3><table class="ed"><tr><th>Anode</th><th>Back EMF</th><th>Resistance</th><th></th></tr>${(t.backEmf || []).map((r, i) => `<tr><td style="width:60px">${inp(`${B}.backEmf.${i}.n`)}</td>${uin(`${B}.backEmf.${i}.emf`, 'mV')}${uin(`${B}.backEmf.${i}.res`, '', { check: 'ins', list: 'dl-ins' })}${delBtn(`${B}.backEmf`, i)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addobj" data-p="${B}.backEmf" data-tpl='{"n":"","emf":"","res":""}'>+ Anode</button>
-      <h3>Measured reference cell potentials</h3><table class="ed"><tr><th>Cell</th><th>Potential</th><th>Resistance</th><th></th></tr>${(t.refCells || []).map((r, i) => `<tr><td style="width:60px">${inp(`${B}.refCells.${i}.n`)}</td>${uin(`${B}.refCells.${i}.pot`, 'mV', { neg: true })}${uin(`${B}.refCells.${i}.res`, '', { check: 'ins', list: 'dl-ol' })}${delBtn(`${B}.refCells`, i)}</tr>`).join('')}</table>
+      <h3>Measured reference cell potentials</h3><table class="ed"><tr><th>Cell</th><th>Potential</th><th>Resistance</th><th></th></tr>${(t.refCells || []).map((r, i) => `<tr><td style="width:60px">${inp(`${B}.refCells.${i}.n`)}</td>${uin(`${B}.refCells.${i}.pot`, 'mV', { neg: true })}${uin(`${B}.refCells.${i}.res`, '', { check: 'ins', list: 'dl-ins' })}${delBtn(`${B}.refCells`, i)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addobj" data-p="${B}.refCells" data-tpl='{"n":"","pot":"","res":""}'>+ Cell</button>
-      <h3>Earth continuity (must be &lt; 0.2 Ω)</h3><table class="ed"><tr><th>Earth check</th><th>Result</th><th></th></tr>${(t.earth || []).map((r, i) => `<tr><td>${inp(`${B}.earth.${i}.m`)}</td>${uin(`${B}.earth.${i}.v`, 'Ω', { check: 'earth', list: 'dl-ol' })}${delBtn(`${B}.earth`, i)}</tr>`).join('')}</table></div>
+      <h3>Earth continuity (must be &lt; 0.2 Ω)</h3><table class="ed"><tr><th>Earth check</th><th>Result</th><th></th></tr>${(t.earth || []).map((r, i) => `<tr><td>${inp(`${B}.earth.${i}.m`, { list: 'dl-earthm' })}</td>${uin(`${B}.earth.${i}.v`, 'Ω', { check: 'earth', list: 'dl-earth' })}${delBtn(`${B}.earth`, i)}</tr>`).join('')}</table></div>
       <div class="card"><h2>Testing continued</h2>
       <label class="f"><span>Number of reference cells shown on the display</span><select data-act-change="refcount">${[1, 2, 3, 4].map((n) => `<option ${n === nRef ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <h3>Automatic mode</h3><table class="ed"><tr><th>Output</th><th>Current</th><th>Voltage</th>${Array.from({ length: nRef }, (_, i) => `<th>Ref ${i + 1}</th>`).join('')}</tr>

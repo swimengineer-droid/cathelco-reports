@@ -71,20 +71,48 @@
   function kvEditor(base, label) {
     const units = getP(S.job, base) || [];
     return units.map((u, ui) => `<div style="margin-bottom:12px"><div class="tbar"><input data-b="${base}.${ui}.title" value="${esc(u.title)}"><button class="btn red sm" data-act="delrow" data-p="${base}" data-i="${ui}">✕</button></div>
-      <table class="ed">${(u.fields || []).map((f, fi) => `<tr><td style="width:38%">${inp(`${base}.${ui}.fields.${fi}.0`)}</td><td>${inp(`${base}.${ui}.fields.${fi}.1`, { list: 'dl-' + (f[0] || '').toLowerCase().replace(/[^a-z]/g, '') })}</td>${delBtn(`${base}.${ui}.fields`, fi)}</tr>`).join('')}</table>
+      <table class="ed">${(u.fields || []).map((f, fi) => `<tr><td style="width:38%">${inp(`${base}.${ui}.fields.${fi}.0`)}</td><td>${inp(`${base}.${ui}.fields.${fi}.1`, { list: `dl-${base === 'iccpUnits' ? 'iccp' : 'mgps'}-` + (f[0] || '').toLowerCase().replace(/[^a-z]/g, '') })}</td>${delBtn(`${base}.${ui}.fields`, fi)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addfield" data-p="${base}.${ui}.fields">+ Add line</button>
-      ${base === 'iccpUnits' ? `<h3 style="margin:12px 0 4px">Hull equipment – ${esc(u.title || 'unit ' + (ui + 1))}</h3>${gridEditor(`${base}.${ui}.hull`, ['Anode / electrode no.', 'Equipment type', 'Size / material'], 3, { lists: [null, 'dl-eqtype', null] })}`
-        : base === 'mgpsUnits' ? `<h3 style="margin:12px 0 4px">Anodes – ${esc(u.title || 'unit ' + (ui + 1))}</h3>${gridEditor(`${base}.${ui}.anodes`, ['Anode no.', 'Equipment type'], 2, { lists: [null, 'dl-eqtype'] })}` : ''}</div>`).join('') +
+      ${base === 'iccpUnits' ? `<h3 style="margin:12px 0 4px">Hull equipment – ${esc(u.title || 'unit ' + (ui + 1))}</h3>${gridEditor(`${base}.${ui}.hull`, ['Anode / electrode no.', 'Equipment type', 'Size / material'], 3, { lists: ['dl-hullno', 'dl-hulltype', 'dl-hullsize'] })}`
+        : base === 'mgpsUnits' ? `<h3 style="margin:12px 0 4px">Anodes – ${esc(u.title || 'unit ' + (ui + 1))}</h3>${gridEditor(`${base}.${ui}.anodes`, ['Anode no.', 'Equipment type'], 2, { lists: ['dl-mgpsno', 'dl-mgpstype'] })}` : ''}</div>`).join('') +
       `<button class="btn ghost sm" data-act="addunit" data-p="${base}" data-label="${label}">+ Add ${label} unit</button>`;
   }
-  const DATALISTS = `
-  <datalist id="dl-yesno"><option>Yes<option>No<option>N/A</datalist>
-  <datalist id="dl-ol"><option>O.L.<option>&lt; 0.2</datalist>
-  <datalist id="dl-input"><option>440 V, 60 Hz, 3 ph<option>400 V, 50 Hz, 3 ph<option>230 V, 60 Hz, 1 ph<option>220 V, 60 Hz, 1 ph<option>220 V, 1 ph</datalist>
-  <datalist id="dl-panellocation"><option>Engine room<option>Engine control room (ECR)<option>Steering gear room<option>Main engine<option>Aft thruster room</datalist>
-  <datalist id="dl-manufacturer"><option>Cathelco</datalist>
-  <datalist id="dl-eqtype"><option>Large disc<option>C-Max disc<option>Disc<option>Loop<option>Elliptical<option>Push-in<option>Screw-in<option>Copper<option>Aluminium<option>Iron</datalist>
-  <datalist id="dl-att">${D.ATTENDANCE_OPTIONS.map((a) => `<option>${esc(a)}`).join('')}</datalist>`;
+  const opts = (id, xs) => `<datalist id="${id}">${xs.map((x) => `<option>${esc(x)}`).join('')}</datalist>`;
+  /** Suggestions for each kind of field, so every drop-down fits the box it belongs to. */
+  const DATALISTS = [
+    opts('dl-iccp-manufacturer', ['Cathelco']),
+    opts('dl-iccp-panellocation', ['Engine room', 'Engine control room (ECR)', 'Steering gear room', 'Aft thruster room', 'Bow thruster room', 'Switchboard room']),
+    opts('dl-iccp-input', ['440 V, 60 Hz, 3 ph', '400 V, 50 Hz, 3 ph', '380 V, 50 Hz, 3 ph', '230 V, 60 Hz, 1 ph', '220 V, 60 Hz, 1 ph']),
+    opts('dl-iccp-output', ['24 V, 150 A', '24 V, 200 A', '24 V, 300 A', '12 V, 100 A', '12 V, 150 A']),
+    opts('dl-mgps-manufacturer', ['Cathelco']),
+    opts('dl-mgps-panellocation', ['Engine room', 'Engine control room (ECR)', 'Next to the sea chest', 'Pump room', 'Steering gear room']),
+    opts('dl-mgps-input', ['220 V, 60 Hz, 1 ph', '230 V, 50 Hz, 1 ph', '110 V, 60 Hz, 1 ph', '440 V, 60 Hz, 3 ph']),
+    opts('dl-mgps-output', ['12 V, 2 A', '12 V, 4 A', '24 V, 2 A', '24 V, 4 A']),
+    opts('dl-mgps-paneltype', ['RS/2Q/4W', 'RS/DD/4W', 'SM']),
+    opts('dl-hullno', ['Anode 1 – 2', 'Anode 3 – 4', 'Reference electrode 1 – 2', 'Reference electrode 1', 'Dielectric shields']),
+    opts('dl-hulltype', ['Large disc', 'C-Max disc', 'Disc', 'Elliptical', 'Loop', 'Linear', 'Push-in', 'Screw-in']),
+    opts('dl-hullsize', ['50 A', '100 A', '150 A', '200 A', 'Zinc', 'Silver']),
+    opts('dl-mgpsno', ['MG 1 – 2', 'MG 3 – 4', 'TC 1 – 2', 'TC 3 – 4']),
+    opts('dl-mgpstype', ['Copper', 'Aluminium', 'Iron']),
+    opts('dl-undno', ['Anode 1', 'Anode 2', 'Reference electrode 1', 'Reference electrode 2', 'Enclosure earth']),
+    opts('dl-ins', ['O.L.', '> 20 MΩ', '10 MΩ', '1 MΩ']),
+    opts('dl-earth', ['< 0.2', '0.1', '0.05']),
+    opts('dl-earthm', ['Negative terminal to ground', 'Enclosure earth to ground', 'Reference cell screen to earth', 'Anode cable screen to earth']),
+    opts('dl-mainsm', ['A – B', 'A – C', 'B – C', 'A – G', 'B – G', 'C – G', 'L – N', 'L – E', 'N – E']),
+    opts('dl-yesno', ['Yes', 'No']),
+    opts('dl-att', D.ATTENDANCE_OPTIONS),
+    // system checklist: each question gets answers that fit it
+    ...RC.CHECKLIST.map((c, i) => opts('dl-cl-' + i, ({
+      'System manufacturer': ['Cathelco'],
+      'System size': ['150 A', '200 A', '300 A', '400 A', '600 A'],
+      'System set point': ['200 mV', '220 mV', '250 mV', '−850 mV', '−900 mV'],
+      'Type of reference cell': ['Zinc', 'Silver / silver chloride'],
+      'Area sailing in': ['Worldwide', 'North Sea', 'Mediterranean', 'Baltic', 'UK coastal waters', 'Tropical waters', 'Fresh / brackish water'],
+      'Is the vessel fitted with sacrificial anodes?': ['No', 'Yes – thrusters', 'Yes – sea chests', 'Yes – rudder', 'Yes – thrusters / rudder'],
+      'When is the next scheduled dry docking?': ['Not known', '2027', '2028', '2029', '2030'],
+      'Serial number': [],
+    })[c.q] || ['Yes', 'No'])),
+  ].join('');
 
   // ---------- navigation ----------
   const STEP_LABEL = { job: 'Job details', systems: 'Systems', photos: 'Photos', tests: 'Tests', signoff: 'On-board report', text: 'Text', generate: 'Create report' };

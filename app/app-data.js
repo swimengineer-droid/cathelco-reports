@@ -1,6 +1,6 @@
 /* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
 (function (g) {
-  g.APP_VERSION = '2.2.0';
+  g.APP_VERSION = '2.3.0';
   const N = '–';
 
   const JOB_TYPES = {
@@ -46,19 +46,23 @@
   };
   PHOTO_SECTIONS.INS = PHOTO_SECTIONS.RCV;
 
-  const QUICK_CAPTIONS = [
-    'No water ingress, cables secure',
-    'Ample life remaining',
-    'Wearing evenly and correctly',
-    'Securely mounted, and all conductors correctly terminated',
-    'Good condition',
-    'Minimal pitting and wear',
-    'Dielectric shield intact',
-    'Coated in marine growth',
-    'Requires replacement',
-    'To be replaced in service when required',
-    'Gaskets to be replaced by the crew',
-  ];
+  /** One-tap captions for each photo section (the photo's section decides which are offered). */
+  const QUICK_CAPTIONS = {
+    iccp_unit: ['Securely mounted, all conductors correctly terminated', 'Good condition internally', 'Large build-up of dust inside the unit', 'No signs of overheating or burning', 'Display and controls working correctly', 'Running in automatic mode', 'Thyristor cables found disconnected', 'Fuses checked – none blown'],
+    mgps_unit: ['Securely mounted, all conductors correctly terminated', 'Good condition internally', 'Settings correct for the vessel’s operation', 'Mounted in a high-vibration area', 'Display and indicator lamps working', 'Alarm working correctly'],
+    dock_bottom: ['Ample life remaining', 'Wearing evenly and correctly', 'Minimal pitting and wear', 'Dielectric shield intact', 'Dielectric shield damaged – repair required', 'Coated in marine growth', 'Cleaned of marine growth', 'Painted over – to be cleaned before undocking', 'Reference electrode face intact', 'Requires replacement'],
+    replacement: ['Old anode removed', 'New anode fitted and connected', 'Dielectric shield renewed', 'Cable gland and seals renewed', 'Cofferdam cleaned before fitting', 'Reference electrode replaced'],
+    cofferdams: ['No water ingress, cables secure', 'Dry and clean', 'Cables secure and correctly terminated', 'Signs of water ingress – cleaned and dried', 'Gaskets to be replaced by the crew', 'All cover bolts present and tight', 'Not accessible during this attendance'],
+    undocking: ['O.L. – insulation good', 'Low insulation reading – to be investigated', 'Enclosure earth below 0.2 Ω', 'Cables meggered at the cofferdam', 'Tests carried out before undocking'],
+    testing: ['Reading within the expected range', 'O.L. – insulation good', 'Earth continuity below 0.2 Ω', 'Low insulation reading – to be investigated', 'Display showing the expected readings', 'Running in automatic mode', 'Load shared evenly between the anodes', 'Alarm activated and reset correctly'],
+    cellplot: ['System OFF reading', 'System ON reading', 'Half-cell lowered over the side at the waterline', 'Readings taken port and starboard'],
+    mgps_inspection: ['All safety caps in good condition', 'No dirt, damage or water ingress', 'Junction box secure, cables correctly terminated', 'Anodes mounted in the sea chest', 'Anodes mounted in the strainer', 'Ample anode life remaining', 'To be replaced in service when required', 'Gaskets to be replaced by the crew'],
+    mgps_tests: ['Output voltage correct on all anodes', 'Displayed current matches the measured current', 'Current measured with a clamp meter', 'Settings correct for “in use”'],
+    additional: ['Good condition', 'Securely fitted', 'Shaft earthing assembly in good condition', 'Shaft earthing brushes worn – replacement required', 'Rudder stock bonding cable secure', 'Removed anode', 'New anode installed by divers'],
+    default: ['Good condition', 'Securely mounted', 'Requires replacement', 'To be replaced in service when required'],
+  };
+  const quickCaptions = (sec) => QUICK_CAPTIONS[sec] || QUICK_CAPTIONS.default;
+
 
   const STANDARD_RECS = (weeks) => [
     `Leave the ICCP system switched off for ${weeks} weeks after undocking to allow the hull to depolarise and the paint systems to fully cure. After this period, it is recommended that we attend to commission and calibrate the system.`,
@@ -270,5 +274,5 @@
     ['days', 'No. of days'], ['attendanceDates', 'Attendance dates'], ['customerName', 'Customer name'], ['customerRank', 'Rank'],
   ];
 
-  g.AppData = { VISITS, purposeFor, MGPS_INSP_TEXT, newHull, newAnodes, STANDARD_TEXT, UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
+  g.AppData = { quickCaptions, VISITS, purposeFor, MGPS_INSP_TEXT, newHull, newAnodes, STANDARD_TEXT, UNIT_TEXT, JOB_TYPES, ATTENDANCE_OPTIONS, PHOTO_SECTIONS, QUICK_CAPTIONS, STANDARD_RECS, TEXT_SECTIONS, SIGNOFF_FIELDS, defaultText, newTests, newJob };
 })(typeof window !== 'undefined' ? window : globalThis);

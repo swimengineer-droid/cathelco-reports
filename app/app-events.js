@@ -57,6 +57,9 @@
   });
   main.addEventListener('change', async (e) => {
     const el = e.target;
+    if (el.dataset.b && el.dataset.b.startsWith('tests.cellPlot.')) setTimeout(() => {
+      const g2 = ReportCore.vesselPlotSVG(S.job.tests.cellPlot); document.querySelectorAll('.vplot').forEach((d) => { if (g2) d.innerHTML = g2.svg; });
+    }, 50);
     if (el.dataset.bc) {
       setP(S.job, el.dataset.bc, el.checked);
       const inc = S.job.include;
@@ -217,6 +220,11 @@
     confirmall() { if (confirm('Mark every copied field as checked?')) { S.job.unconfirmed = []; save(); render(); } },
     addrow(b) { const a = getP(S.job, b.dataset.p) || []; a.push(Array(+b.dataset.n).fill('')); setP(S.job, b.dataset.p, a); save(); render(); },
     addobj(b) { const a = getP(S.job, b.dataset.p) || []; a.push(JSON.parse(b.dataset.tpl)); setP(S.job, b.dataset.p, a); save(); render(); },
+    moverow(b) {
+      const a = getP(S.job, b.dataset.p), i = +b.dataset.i, k = i + +b.dataset.d;
+      if (!a || k < 0 || k >= a.length) return;
+      [a[i], a[k]] = [a[k], a[i]]; save(); render();
+    },
     delrow(b) {
       const a = getP(S.job, b.dataset.p); const i = +b.dataset.i; a.splice(i, 1); reindexUnconfirmed(b.dataset.p, i);
       if (b.dataset.p === 'iccpUnits' || b.dataset.p === 'mgpsUnits') {
@@ -428,6 +436,11 @@
       if (!tt || !tt.manualGraph) continue;
       const g2 = RCc.manualChartSVG(tt.manual, Math.max(1, +tt.refCount || 2), 'Manual mode results' + ((j.iccpUnits || []).length > 1 ? ' – ' + RCc.iccpPos(j, ui) + ' ICCP' : ''));
       if (g2) { try { images['chart-manual-' + ui] = await AppStore.svgPng(g2.svg, g2.w, g2.h); } catch (e) { console.error(e); } }
+    }
+    const cpl = j.tests && j.tests.cellPlot;
+    if (j.type !== 'DD' && j.include.iccp && cpl && cpl.diagram !== false) {
+      const g3 = RCc.vesselPlotSVG(cpl);
+      if (g3) { try { images['chart-cellplot'] = await AppStore.svgPng(g3.svg, g3.w, g3.h); } catch (e) { console.error(e); } }
     }
     return images;
   }

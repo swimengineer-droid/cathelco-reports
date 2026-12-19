@@ -175,6 +175,66 @@
   }
 
 
+
+  // ---------- cell plot on a vessel outline ----------
+  /** Plan view of the hull (bow to the right, port side along the top), each position's OFF / ON readings beside a
+      marker coloured by the ON reading: ideal, under or over protection. Rows are placed bow to stern in table order. */
+  function vesselPlotSVG(cp) {
+    const rows = ((cp && cp.rows) || []).filter((r) => r && (String(r.pos || '').trim() || ['pOff', 'pOn', 'sOff', 'sOn'].some((k) => String(r[k] || '').trim())));
+    if (!rows.some((r) => ['pOff', 'pOn', 'sOff', 'sOn'].some((k) => String(r[k] || '').trim()))) return null;
+    const el = cp.electrode || 'Zinc';
+    const n = rows.length, stagger = n > 5, bh = 150;
+    const t0 = 110, t1 = t0 + bh + 34, yTop0 = (stagger ? t1 : t0) + bh + 90, yBot0 = yTop0 + 260;
+    const s0 = yBot0 + 90, s1 = s0 + bh + 34;
+    const W = 1800, H = (stagger ? s1 : s0) + bh + 110, F = 'Arial, Helvetica, sans-serif';
+    const NAVY = '#0C2340', INK = '#17212E', MUTED = '#5A6676', HULL = '#E9EEF4', EDGE = '#0C2340';
+    const COL = { ok: '#2E7D4F', under: '#B87800', over: '#A8322D' }, NAME = { ok: 'Ideal protection', under: 'Under protection', over: 'Over protection' };
+    const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const val = (v) => { const t = String(v == null ? '' : v).trim(); return t ? withUnit(t, 'mV') : '–'; };
+    // hull: stern (transom) on the left, bow on the right
+    const x0 = 230, x1 = 1570, yTop = yTop0, yBot = yBot0, mid = (yTop + yBot) / 2, half = (yBot - yTop) / 2;
+    const bowStart = x1 - 330;
+    const edgeY = (x, side) => { // hull edge at x (side -1 port/top, +1 starboard/bottom)
+      if (x <= bowStart) return mid + side * half;
+      const t = (x - bowStart) / (x1 - bowStart); return mid + side * half * Math.sqrt(Math.max(0, 1 - t * t));
+    };
+    let o = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${F}"><rect width="${W}" height="${H}" fill="#fff"/>`;
+    o += `<text x="80" y="70" font-size="40" font-weight="700" fill="${NAVY}">Cell plot results \u2013 ${esc(el.toLowerCase())} half-cell</text>`;
+    const path = `M ${x0} ${yTop + 30} Q ${x0} ${yTop} ${x0 + 30} ${yTop} L ${bowStart} ${yTop} C ${bowStart + 200} ${yTop} ${x1 - 40} ${mid - 60} ${x1} ${mid} C ${x1 - 40} ${mid + 60} ${bowStart + 200} ${yBot} ${bowStart} ${yBot} L ${x0 + 30} ${yBot} Q ${x0} ${yBot} ${x0} ${yBot - 30} Z`;
+    o += `<path d="${path}" fill="${HULL}" stroke="${EDGE}" stroke-width="5"/>`;
+    o += `<line x1="${x0 + 40}" x2="${x1 - 60}" y1="${mid}" y2="${mid}" stroke="#B9C6D5" stroke-width="3" stroke-dasharray="16 12"/>`;
+    o += `<text x="${x1 + 30}" y="${mid + 12}" font-size="30" font-weight="700" fill="${NAVY}">Bow</text><text x="${x0 - 30}" y="${mid + 12}" font-size="30" font-weight="700" fill="${NAVY}" text-anchor="end">Stern</text>`;
+    o += `<text x="${(x0 + bowStart) / 2}" y="${mid - 16}" font-size="30" font-weight="700" fill="${MUTED}" text-anchor="middle">Port</text><text x="${(x0 + bowStart) / 2}" y="${mid + 44}" font-size="30" font-weight="700" fill="${MUTED}" text-anchor="middle">Starboard</text>`;
+    // positions, bow (first row) to stern (last row)
+    const px = (i) => (n === 1 ? (x0 + x1) / 2 : x1 - 170 - (i * (x1 - 170 - (x0 + 90))) / (n - 1));
+    const gap = n > 1 ? (x1 - 170 - (x0 + 90)) / (n - 1) : 600;
+    const bw = Math.min(270, stagger ? 2 * gap - 40 : gap - 24), fs = bw < 180 ? 21 : bw < 220 ? 24 : 28;
+    rows.forEach((r, i) => {
+      const x = px(i);
+      [[-1, 'pOff', 'pOn'], [1, 'sOff', 'sOn']].forEach(([side, kOff, kOn]) => {
+        if (!String(r[kOff] || '').trim() && !String(r[kOn] || '').trim()) return;
+        const cls = classifyPotential(r[kOn], el) || classifyPotential(r[kOff], el);
+        const c = COL[cls] || MUTED, ey = edgeY(x, side);
+        const tier = stagger && i % 2 === 1;
+        const by = side < 0 ? (tier ? t1 : t0) : (tier ? s1 : s0);
+        o += `<line x1="${x}" x2="${x}" y1="${ey}" y2="${side < 0 ? by + bh : by}" stroke="${c}" stroke-width="3"/>`;
+        o += `<circle cx="${x}" cy="${ey}" r="17" fill="${c}" stroke="#fff" stroke-width="5"/>`;
+        o += `<rect x="${x - bw / 2}" y="${by}" width="${bw}" height="${bh}" rx="12" fill="#fff" stroke="${c}" stroke-width="4"/>`;
+        o += `<text x="${x}" y="${by + 40}" font-size="${fs}" font-weight="700" fill="${INK}" text-anchor="middle">${esc(r.pos || 'Position ' + (i + 1))}</text>`;
+        o += `<text x="${x}" y="${by + 40 + fs + 12}" font-size="${fs}" fill="${MUTED}" text-anchor="middle">OFF  ${esc(val(r[kOff]))}</text>`;
+        o += `<text x="${x}" y="${by + 40 + 2 * (fs + 12)}" font-size="${fs}" font-weight="700" fill="${c}" text-anchor="middle">ON  ${esc(val(r[kOn]))}</text>`;
+      });
+    });
+    // key
+    const L = CELL_LEVELS[el] || CELL_LEVELS.Zinc;
+    const keys = [['ok', `Ideal (about ${withUnit(L.ideal, 'mV')})`], ['under', `Under (${el === 'Silver' ? 'above' : 'from'} ${withUnit(L.under, 'mV')})`], ['over', `Over (${el === 'Silver' ? 'below' : 'from'} ${withUnit(L.over, 'mV')})`]];
+    let kx = 80;
+    o += `<text x="${kx}" y="${H - 40}" font-size="27" fill="${MUTED}">Colour shows the system ON reading:</text>`;
+    kx += 520;
+    keys.forEach(([k, t]) => { o += `<circle cx="${kx}" cy="${H - 49}" r="13" fill="${COL[k]}"/><text x="${kx + 24}" y="${H - 40}" font-size="27" fill="${INK}">${esc(t)}</text>`; kx += 24 + t.length * 14.5 + 50; });
+    return { svg: o + '</svg>', w: W, h: H };
+  }
+
   // ---------- manual mode graph ----------
   /** SVG graph of the manual mode results: output current and voltage against system %, and the reference cell
       potentials below on the same % scale. Returns null when there are fewer than two steps with readings. */
@@ -470,7 +530,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, manualChartSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

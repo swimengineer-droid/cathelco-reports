@@ -29,11 +29,21 @@
     const loc = ((u.fields || []).find((f) => /location/i.test(f[0])) || [])[1];
     return `${u.title || 'UNIT ' + (i + 1)}${loc && String(loc).trim() ? ' · ' + String(loc).trim() : ''}`;
   }
+  const vplot = (cp) => { const g2 = RC.vesselPlotSVG(cp); return g2 ? g2.svg.replace('<svg ', '<svg role="img" aria-label="Cell plot on the vessel outline" ') : '<p class="muted" style="padding:10px">The diagram appears once readings are entered.</p>'; };
   function cellPlotHtml(t) {
     return `<label class="f"><span>Half-cell</span><select data-act-change="electrode"><option ${t.cellPlot.electrode === 'Zinc' ? 'selected' : ''}>Zinc</option><option ${t.cellPlot.electrode === 'Silver' ? 'selected' : ''}>Silver</option></select></label>
       <p class="muted">${t.cellPlot.electrode === 'Silver' ? 'Ideal −850 mV · under −650 mV · over −1150 mV' : 'Ideal 220 mV · under 400 mV · over −50 mV'}</p>
-      <table class="ed"><tr><th>Position</th><th>Port OFF</th><th>Port ON</th><th>Stbd OFF</th><th>Stbd ON</th></tr>
-      ${t.cellPlot.rows.map((r, i) => `<tr><td>${inp(`tests.cellPlot.rows.${i}.pos`)}</td>${['pOff', 'pOn', 'sOff', 'sOn'].map((k) => uin(`tests.cellPlot.rows.${i}.${k}`, 'mV', { neg: true, check: 'cp' })).join('')}</tr>`).join('')}</table>`;
+      <p class="muted">List the positions from bow to stern – they are placed along the hull in this order.</p>
+      <div class="cposes">${t.cellPlot.rows.map((r, i, a) => { const P = `tests.cellPlot.rows.${i}`; return `<div class="cpos">
+        <div class="cpos-h"><span class="cpos-n">${i + 1}</span>${inp(P + '.pos', { list: 'dl-cpos', ph: 'Position' })}
+          <div class="cpos-b">${i ? `<button class="btn ghost sm" data-act="moverow" data-p="tests.cellPlot.rows" data-i="${i}" data-d="-1" aria-label="Move towards the bow">▲</button>` : ''}${i < a.length - 1 ? `<button class="btn ghost sm" data-act="moverow" data-p="tests.cellPlot.rows" data-i="${i}" data-d="1" aria-label="Move towards the stern">▼</button>` : ''}${a.length > 1 ? `<button class="btn red sm" data-act="delrow" data-p="tests.cellPlot.rows" data-i="${i}" aria-label="Remove position">✕</button>` : ''}</div></div>
+        <table class="ed cpt"><tr><th></th><th>System OFF</th><th>System ON</th></tr>
+          <tr><th>Port</th>${uin(P + '.pOff', 'mV', { neg: true, check: 'cp' })}${uin(P + '.pOn', 'mV', { neg: true, check: 'cp' })}</tr>
+          <tr><th>Stbd</th>${uin(P + '.sOff', 'mV', { neg: true, check: 'cp' })}${uin(P + '.sOn', 'mV', { neg: true, check: 'cp' })}</tr></table></div>`; }).join('')}</div>
+      <datalist id="dl-cpos"><option>Bow<option>Forward<option>Forward hold<option>Midships<option>Engine room<option>Aft<option>Stern<option>Rudder</datalist>
+      <button class="btn ghost sm" data-act="addobj" data-p="tests.cellPlot.rows" data-tpl='{"pos":"","pOff":"","pOn":"","sOff":"","sOn":""}'>+ Add position</button>
+      <label class="tick" style="margin:12px 0 8px"><input type="checkbox" data-bc="tests.cellPlot.diagram" ${t.cellPlot.diagram !== false ? 'checked' : ''}> Show the results on a vessel diagram in the report</label>
+      ${t.cellPlot.diagram !== false ? `<div class="graph vplot">${vplot(t.cellPlot)}</div>` : ''}`;
   }
   function stepPhotos() {
     const j = S.job;
@@ -244,10 +254,13 @@
     const n = { error: 0, warn: 0, info: 0 }; w.forEach((x) => n[x.level]++);
     return `<div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically.</p>
       ${w.length ? w.map((x) => `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`).join('') : '<div class="warn info">No problems found.</div>'}</div>
-      <div class="card"><h2>Report</h2><label class="f"><span><input type="checkbox" id="updVessel" checked style="width:auto"> Update the vessel record with this job's system details</span></label>
-      <div class="btns"><button class="btn" data-act="gendocx">📄 Generate Word report (.docx)</button><button class="btn ghost" data-act="print">🖨 Print / save as PDF</button></div>
+      <div class="card"><h2>Report</h2>
+      <p>Look through the pages first, then create the Word report to share or save.</p>
+      <div class="btns"><button class="btn blue wide" data-pv="open">Preview the report</button></div>
+      <div class="btns"><button class="btn" data-act="gendocx">Create Word report</button><button class="btn ghost" data-act="print">Save as PDF</button></div>
+      <label class="tick" style="margin:6px 0"><input type="checkbox" id="updVessel" checked> Update the vessel record with this job's system details</label>
       <div id="genOut"></div>
-      <p class="muted">${n.error ? `${n.error} error(s) above – you can still generate, but check them first.` : ''} The PDF option opens Android's print dialog: choose "Save as PDF". The .docx is the master copy.</p></div>`;
+      <p class="muted">${n.error ? `${n.error} error(s) above – you can still create the report, but check them first. ` : ''}Save as PDF opens the phone's print screen: choose "Save as PDF". The Word file is the master copy.</p></div>`;
   }
   function genOutHtml() {
     if (!S.lastDocx) return '';

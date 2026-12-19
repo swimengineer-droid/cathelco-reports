@@ -335,6 +335,15 @@
     const inc = (job && job.include) || { iccp: true, mgps: true };
     return { ...inc, iccp: !!inc.iccp, mgps: !!inc.mgps && mgpsGiven(job) };
   }
+  /** Cover "Systems" line, without a system that is left out of the report. */
+  function coverSystems(job) {
+    const inc = effInclude(job), v = String(((job && job.cover) || {}).systems || '').trim();
+    if (!v) return inc.iccp && inc.mgps ? 'ICCP and MGPS' : inc.iccp ? 'ICCP' : inc.mgps ? 'MGPS' : '';
+    let out = v;
+    if (!inc.mgps) out = out.replace(/\s*(and|&|\+|,)\s*MGPS\b|\bMGPS\s*(and|&|\+|,)\s*/i, '').trim();
+    if (!inc.iccp) out = out.replace(/\s*(and|&|\+|,)\s*ICCP\b|\bICCP\s*(and|&|\+|,)\s*/i, '').trim();
+    return out || v;
+  }
   const sectionOn = (job, key) => !((job && job.omit) || {})[key] && !(/^mgps/.test(key) && !effInclude(job).mgps);
   /** The report's sections in order, for the tick list: { key, label }. ICCP testing is listed per unit. */
   function reportSections(job) {
@@ -628,7 +637,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, pendingChecks, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

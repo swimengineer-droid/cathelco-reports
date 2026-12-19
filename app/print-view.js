@@ -4,14 +4,14 @@
   const rich = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b class="nv">$1</b>').replace(/([\w.+-]+@[\w-]+\.[\w.]+)/g, '<b class="nv">$1</b>');
 
   const CSS = `
-  @page{size:A4;margin:8mm 0 6mm 0;@bottom-right{content:counter(page);color:#3E8ED0;font:10pt Arial;margin-right:12mm}}
+  @page{size:A4;margin:6mm 0 4mm 0;@bottom-right{content:counter(page);color:#3E8ED0;font:10pt Arial;margin-right:12mm}}
   #print,#print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #print{font:10pt/1.32 Arial,Helvetica,sans-serif;color:#1E2633}
   #print table.page{width:100%;border-collapse:collapse}
-  #print table.page>thead td{height:27mm;vertical-align:top;padding:4mm 0 0 6mm}
-  #print table.page>thead img{height:21mm}
-  #print table.page>tfoot td{height:24mm;text-align:center;vertical-align:bottom}
-  #print table.page>tfoot img{width:118mm}
+  #print table.page>thead td{height:23mm;vertical-align:top;padding:3mm 0 0 6mm}
+  #print table.page>thead img{height:18mm}
+  #print table.page>tfoot td{height:22mm;text-align:center;vertical-align:bottom}
+  #print table.page>tfoot img{width:112mm}
   #print .body{padding:0 25.4mm}
   #print h1{font-size:14pt;color:#0B2A5B;border-bottom:1pt solid #3E8ED0;padding-bottom:2pt;margin:12pt 0 8pt;break-after:avoid}
   #print h2{font-size:11pt;color:#3E8ED0;margin:10pt 0 5pt;break-after:avoid}
@@ -126,7 +126,7 @@
     const att = String(cov.attendanceType || '').trim();
     const subtitle = job.subtitle || (job.type === 'INS' ? `SERVICE ATTENDANCE  ·  ${sysTitle} ${att && !/^service/i.test(att) ? att : 'INSPECTION'}` : `${typeTitle}  ·  ${sysTitle}`);
     o += `<p class="title">SERVICE REPORT</p><p class="sub">${esc(subtitle.toUpperCase())}</p>`;
-    o += kv(null, [['Vessel', String((job.vessel || {}).name || '').toUpperCase()], ['Customer', cov.customer], ['Systems', cov.systems], ['Engineer', cov.engineer], ['Date of visit', R.formatDateRange(job.dateStart, job.dateEnd)], ['Location', cov.location], ['Attendance type', cov.attendanceType], ['Your reference', cov.yourRef], ['CA reference', cov.caRef]].filter(([, v]) => v && String(v).trim()));
+    o += kv(null, [['Vessel', String((job.vessel || {}).name || '').toUpperCase()], ['Customer', cov.customer], ['Systems', R.coverSystems(job)], ['Engineer', cov.engineer], ['Date of visit', R.formatDateRange(job.dateStart, job.dateEnd)], ['Location', cov.location], ['Attendance type', cov.attendanceType], ['Your reference', cov.yourRef], ['CA reference', cov.caRef]].filter(([, v]) => v && String(v).trim()));
     if (job.vesselPhotoId && urls[job.vesselPhotoId]) o += `<div class="cover-img"><img src="${urls[job.vesselPhotoId].url}"></div>`;
 
     const keep = (html) => { const i = html.indexOf('</table>'); return i < 0 ? html : `<div class="keep">${html.slice(0, i + 8)}</div>${html.slice(i + 8)}`; };

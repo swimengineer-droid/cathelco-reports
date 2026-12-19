@@ -222,11 +222,11 @@ td.bad input{color:var(--red);font-weight:600;background:#FBEDEC}
 #pvo .pvs{background:#fff;width:794px;height:1123px;margin:0 auto 22px;position:relative;overflow:hidden;box-shadow:0 3px 14px rgba(0,0,0,.35);cursor:zoom-in}
 #pvo[data-full] .pvs{cursor:zoom-out}
 #pvo .pvbar .btn{white-space:nowrap}
-#pvo .pvs .pvh{position:absolute;top:12mm;left:6mm;height:21mm}
-#pvo .pvs .body{position:absolute;top:35mm;left:0;right:0;height:232mm;overflow:hidden}
+#pvo .pvs .pvh{position:absolute;top:9mm;left:6mm;height:18mm}
+#pvo .pvs .body{position:absolute;top:29mm;left:0;right:0;height:241mm;overflow:hidden}
 #pvo.measuring .pvs .body{height:auto}
-#pvo .pvs .pvf{position:absolute;bottom:6mm;left:50%;transform:translateX(-50%);width:118mm}
-#pvo .pvs .pvn{position:absolute;bottom:9mm;right:12mm;color:#3E8ED0;font:10pt Arial}
+#pvo .pvs .pvf{position:absolute;bottom:4mm;left:50%;transform:translateX(-50%);width:112mm}
+#pvo .pvs .pvn{position:absolute;bottom:7mm;right:12mm;color:#3E8ED0;font:10pt Arial}
 @media print{#pvo{display:none!important}}
 
 /* Where photos go */
@@ -286,12 +286,12 @@ button.needtag{border:0;font-family:inherit;min-height:28px;padding:3px 10px;fon
 /* On-board report */
 .lead-card{border-color:#B9C8DB}
 .pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:12px 0}
-.page{position:relative;aspect-ratio:3/4;border-radius:6px;overflow:hidden;background:#dde3ea}
-.page img{width:100%;height:100%;object-fit:cover;display:block}
-.page.pdf{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1.5px dashed var(--rule);background:var(--fill);padding:6px;text-align:center}
-.page.pdf span{font:700 20px var(--cond);color:var(--red)}
-.page.pdf small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
-.page .x{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(12,35,64,.8);color:#fff;font-size:14px}
+.pages>.page{position:relative;aspect-ratio:3/4;border-radius:6px;overflow:hidden;background:#dde3ea}
+.pages>.page img{width:100%;height:100%;object-fit:cover;display:block}
+.pages>.page.pdf{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1.5px dashed var(--rule);background:var(--fill);padding:6px;text-align:center}
+.pages>.page.pdf span{font:700 20px var(--cond);color:var(--red)}
+.pages>.page.pdf small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.pages>.page .x{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(12,35,64,.8);color:#fff;font-size:14px}
 .props{margin-top:12px;border-top:1px solid var(--rule2)}
 .prop{border-bottom:1px solid var(--rule2);padding:10px 0}
 .tick{display:flex;gap:10px;align-items:center;cursor:pointer}
@@ -301,7 +301,7 @@ button.needtag{border:0;font-family:inherit;min-height:28px;padding:3px 10px;fon
 @media (max-width:560px){.diff{grid-template-columns:1fr}.pc img{width:84px;height:112px}.photos{grid-template-columns:minmax(0,1fr)}}
 #print{display:none}
 @media print{
-  body{background:#fff}
+  html,body{background:#fff!important}
   header.top,.steps,#flow,main,.toast,.busy{display:none!important}
   #print{display:block}
 }

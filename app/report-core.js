@@ -174,6 +174,87 @@
     const c = (1 - r / aspect) / 2; return { l: 0, r: 0, t: c, b: c };
   }
 
+
+  // ---------- manual mode graph ----------
+  /** SVG graph of the manual mode results: output current and voltage against system %, and the reference cell
+      potentials below on the same % scale. Returns null when there are fewer than two steps with readings. */
+  function manualChartSVG(rows, nRef, title) {
+    const num = (x) => { const r = parseReading(x); return r && r.num != null && isFinite(r.num) ? r.num : null; };
+    const pts = (rows || []).map((r) => ({ x: Number(r.pct), a: num(r.a), v: num(r.v), refs: Array.from({ length: nRef }, (_, i) => num((r.refs || [])[i])) }))
+      .filter((p) => isFinite(p.x) && (p.a != null || p.v != null || p.refs.some((y) => y != null)));
+    if (pts.length < 2) return null;
+    const W = 1800, H = 1080, F = 'Arial, Helvetica, sans-serif';
+    const NAVY = '#0C2340', SEA = '#2A6FB0', GRID = '#D9E0E8', INK = '#17212E', MUTED = '#5A6676';
+    const REFC = [NAVY, SEA, '#7A8796', '#A8322D'];
+    const L = 150, R = 150, xs = pts.map((p) => p.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const X = (x) => L + ((x - x0) / ((x1 - x0) || 1)) * (W - L - R);
+    const nice = (lo, hi, n = 5) => {
+      if (lo === hi) { lo -= 1; hi += 1; }
+      const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= raw) || raw;
+      return { lo: Math.floor(lo / st) * st, hi: Math.ceil(hi / st) * st, st };
+    };
+    const fmt = (v) => (Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v)) : String(+v.toFixed(1)));
+    let o = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${F}"><rect width="${W}" height="${H}" fill="#fff"/>`;
+    const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    o += `<text x="${L}" y="58" font-size="40" font-weight="700" fill="${NAVY}">${esc(title || 'Manual mode results')}</text>`;
+    const panel = (top, bot, series, axisL, axisR, head) => {
+      o += `<text x="${L}" y="${top - 26}" font-size="30" font-weight="700" fill="${INK}">${esc(head)}</text>`;
+      // key, right-aligned on the panel title line
+      let kx = W - R;
+      [...series].reverse().forEach((sr) => {
+        if (!sr.ys.some((y) => y != null)) return;
+        const tw = sr.name.length * 14.5;
+        kx -= tw; o += `<text x="${kx}" y="${top - 26}" font-size="27" fill="${INK}">${esc(sr.name)}</text>`;
+        kx -= 62; o += `<line x1="${kx}" x2="${kx + 48}" y1="${top - 35}" y2="${top - 35}" stroke="${sr.color}" stroke-width="6" ${sr.dash ? 'stroke-dasharray="14 8"' : ''}/><circle cx="${kx + 24}" cy="${top - 35}" r="7" fill="#fff" stroke="${sr.color}" stroke-width="4"/>`;
+        kx -= 36;
+      });
+      const sides = [axisL, axisR].filter(Boolean);
+      let steps = 0;
+      const scales = sides.map((ax) => {
+        const vals = series.filter((sr) => sr.axis === ax.key).flatMap((sr) => sr.ys.filter((y) => y != null));
+        if (!vals.length) return null;
+        let n = nice(Math.min(...vals, ax.zero ? 0 : Infinity), Math.max(...vals, ax.zero ? 0 : -Infinity));
+        if (!steps) steps = Math.round((n.hi - n.lo) / n.st);
+        else { // second axis: same number of steps so its ticks sit on the same gridlines
+          const raw = (n.hi - n.lo) / steps, mag = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+          const st = [1, 2, 2.5, 5, 10, 20].map((m) => m * mag).find((m) => n.lo + m * steps >= Math.max(...vals)) || raw;
+          n = { lo: n.lo, hi: n.lo + st * steps, st };
+        }
+        return { ...ax, ...n, Y: (y) => bot - ((y - n.lo) / ((n.hi - n.lo) || 1)) * (bot - top) };
+      });
+      const main = scales[0] || scales[1];
+      if (!main) return;
+      for (let y = main.lo; y <= main.hi + 1e-9; y += main.st) {
+        o += `<line x1="${L}" x2="${W - R}" y1="${main.Y(y)}" y2="${main.Y(y)}" stroke="${GRID}" stroke-width="2"/>`;
+      }
+      scales.forEach((sc, si) => {
+        if (!sc) return;
+        const xT = si === 0 ? L - 18 : W - R + 18, anc = si === 0 ? 'end' : 'start';
+        for (let y = sc.lo; y <= sc.hi + 1e-9; y += sc.st) o += `<text x="${xT}" y="${sc.Y(y) + 10}" font-size="27" fill="${sc.color || MUTED}" text-anchor="${anc}">${fmt(y)}</text>`;
+        o += `<text transform="translate(${si === 0 ? 38 : W - 38},${(top + bot) / 2}) rotate(${si === 0 ? -90 : 90})" font-size="28" font-weight="700" fill="${sc.color || MUTED}" text-anchor="middle">${esc(sc.label)}</text>`;
+      });
+      o += `<line x1="${L}" x2="${W - R}" y1="${bot}" y2="${bot}" stroke="${MUTED}" stroke-width="2.5"/>`;
+      series.forEach((sr) => {
+        const sc = scales.find((x) => x && x.key === sr.axis); if (!sc) return;
+        const p = pts.map((pt, i) => (sr.ys[i] == null ? null : [X(pt.x), sc.Y(sr.ys[i])])).filter(Boolean);
+        if (!p.length) return;
+        o += `<polyline points="${p.map((q) => q.join(',')).join(' ')}" fill="none" stroke="${sr.color}" stroke-width="6" ${sr.dash ? 'stroke-dasharray="18 12"' : ''} stroke-linejoin="round"/>`;
+        p.forEach((q) => { o += `<circle cx="${q[0]}" cy="${q[1]}" r="9" fill="#fff" stroke="${sr.color}" stroke-width="5"/>`; });
+      });
+    };
+    const hasAV = pts.some((p) => p.a != null || p.v != null), hasRef = pts.some((p) => p.refs.some((y) => y != null));
+    const top1 = 140, split = hasAV && hasRef, bot1 = split ? 520 : 940, top2 = split ? 640 : 140, bot2 = 940;
+    if (hasAV) panel(top1, bot1, [
+      { name: 'Current', axis: 'a', color: NAVY, ys: pts.map((p) => p.a) },
+      { name: 'Voltage', axis: 'v', color: SEA, dash: true, ys: pts.map((p) => p.v) },
+    ], { key: 'a', label: 'Current (A)', color: NAVY, zero: true }, { key: 'v', label: 'Voltage (V)', color: SEA, zero: true }, 'Output current and voltage');
+    if (hasRef) panel(top2, bot2, Array.from({ length: nRef }, (_, i) => ({ name: `Ref. cell ${i + 1}`, axis: 'r', color: REFC[i % 4], ys: pts.map((p) => p.refs[i]) })),
+      { key: 'r', label: 'Potential (mV)', color: MUTED }, null, 'Reference cell potentials');
+    pts.forEach((p) => { o += `<text x="${X(p.x)}" y="${bot2 + 46}" font-size="28" fill="${INK}" text-anchor="middle">${fmt(p.x)} %</text>`; });
+    o += `<text x="${(L + W - R) / 2}" y="${H - 24}" font-size="28" font-weight="700" fill="${MUTED}" text-anchor="middle">System output (manual mode)</text>`;
+    return { svg: o + '</svg>', w: W, h: H };
+  }
+
   function isSplit(job, key) {
     const o = job.textSplit || {};
     return key in o ? !!o[key] : !/^findings/.test(key);
@@ -389,7 +470,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, manualChartSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

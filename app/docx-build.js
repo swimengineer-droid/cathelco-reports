@@ -149,7 +149,7 @@
           if (c.l || c.t) src = `<a:srcRect l="${f(c.l)}" t="${f(c.t)}" r="${f(c.r)}" b="${f(c.b)}"/>`;
         }
         let m = media.find((x) => x.photoId === photoId);
-        if (!m) { m = { photoId, rId: 'rIdImg' + (media.length + 1), name: `img${media.length + 1}.jpg`, bytes: img.bytes }; media.push(m); }
+        if (!m) { m = { photoId, rId: 'rIdImg' + (media.length + 1), name: `img${media.length + 1}.${img.ext || 'jpg'}`, bytes: img.bytes }; media.push(m); }
         const id = docPr++;
         return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent t="0" r="0" b="0" l="0"/><wp:docPr id="${id}" name="Picture ${id}" descr=""/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="${m.name}" descr=""/><pic:cNvPicPr><a:picLocks noChangeAspect="1" noChangeArrowheads="1"/></pic:cNvPicPr></pic:nvPicPr><pic:blipFill><a:blip r:embed="${m.rId}" cstate="none"/>${src}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr bwMode="auto"><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
       },
@@ -489,6 +489,8 @@
             if (manRows.length) {
               out.push(body('The system was then switched into manual mode to further test its functionality.', { keepNext: true }));
               out.push(dataTable(null, ['System %', 'Voltage', 'Current', ...refHdr], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))]), cw(3 + nRef)));
+              const gid = 'chart-manual-' + ui;
+              if (tt.manualGraph && images[gid]) out.push(para(I.drawing(gid, images[gid], 602, 361), { jc: 'center', before: 120, after: 160 }));
             }
             out.push(blocks(TU('manualMode')));
           }

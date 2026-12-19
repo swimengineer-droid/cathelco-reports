@@ -92,6 +92,17 @@
     if (!rec) return null;
     return { bytes: new Uint8Array(await rec.blob.arrayBuffer()), w: rec.w, h: rec.h, blob: rec.blob };
   }
+  /** Draw an SVG onto a canvas and return PNG bytes for the Word report. */
+  async function svgPng(svg, w, h) {
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    try {
+      const im = new Image(); im.src = url; await im.decode();
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+      return { bytes: new Uint8Array(await blob.arrayBuffer()), w, h, ext: 'png' };
+    } finally { URL.revokeObjectURL(url); }
+  }
   function blobToBase64(blob) {
     return new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
   }
@@ -169,5 +180,5 @@ customer, vessel, yard (yard / address), system, date, poNo, caRef (Cathelco CA 
     return extractJSON(text);
   }
 
-  g.AppStore = { Store, savePhoto, rotatePhoto, photoBytes, processPhoto, blobToBase64, claude, polish, polishCaption, readSignoff, settings, HOUSE_STYLE };
+  g.AppStore = { svgPng, Store, savePhoto, rotatePhoto, photoBytes, processPhoto, blobToBase64, claude, polish, polishCaption, readSignoff, settings, HOUSE_STYLE };
 })(window);

@@ -419,6 +419,16 @@
   async function gatherImages() {
     const images = {};
     for (const id of usedPhotoIds()) { const r = await photoBytes(id); if (r) images[id] = r; }
+    // manual mode graphs, one per ICCP unit that asked for one
+    const j = S.job, RCc = ReportCore;
+    if (j.type !== 'DD' && j.include.iccp) (j.iccpUnits || [{}]).forEach((u, ui) => { images['chart-manual-' + ui] = null; });
+    for (const ui of Object.keys(images).filter((k) => k.startsWith('chart-manual-')).map((k) => +k.slice(14))) {
+      delete images['chart-manual-' + ui];
+      const tt = ui === 0 ? j.tests : ((j.tests.more || [])[ui - 1] || {});
+      if (!tt || !tt.manualGraph) continue;
+      const g2 = RCc.manualChartSVG(tt.manual, Math.max(1, +tt.refCount || 2), 'Manual mode results' + ((j.iccpUnits || []).length > 1 ? ' – ' + RCc.iccpPos(j, ui) + ' ICCP' : ''));
+      if (g2) { try { images['chart-manual-' + ui] = await AppStore.svgPng(g2.svg, g2.w, g2.h); } catch (e) { console.error(e); } }
+    }
     return images;
   }
   async function saveVesselRecord() {

@@ -166,6 +166,8 @@
       <tr>${uin(`${B}.auto.output`, '%')}${uin(`${B}.auto.current`, 'A')}${uin(`${B}.auto.voltage`, 'V')}${refTds(`${B}.auto`)}</tr></table>
       <h3>Manual mode</h3><table class="ed"><tr><th>%</th><th>Voltage</th><th>Current</th>${Array.from({ length: nRef }, (_, i) => `<th>Ref ${i + 1}</th>`).join('')}</tr>
       ${(t.manual || []).map((r, i) => `<tr><td style="width:44px;text-align:center"><b>${r.pct}</b></td>${uin(`${B}.manual.${i}.v`, 'V')}${uin(`${B}.manual.${i}.a`, 'A')}${refTds(`${B}.manual.${i}`)}</tr>`).join('')}</table>
+      <label class="tick" style="margin:4px 0 8px"><input type="checkbox" data-bc="${B}.manualGraph" ${t.manualGraph ? 'checked' : ''}> Add a graph of these results to the report</label>
+      ${t.manualGraph ? (() => { const g2 = RC.manualChartSVG(t.manual, nRef, 'Manual mode results'); return g2 ? `<div class="graph">${g2.svg.replace('<svg ', '<svg role="img" aria-label="Manual mode graph" ')}</div>` : '<p class="muted">The graph appears once at least two rows have readings.</p>'; })() : ''}
       <h3>Load share at 20 %</h3><table class="ed"><tr><th>Anode</th><th>Load</th><th></th></tr>${(t.loadShare || []).map((r, i) => `<tr><td>${inp(`${B}.loadShare.${i}.n`)}</td>${uin(`${B}.loadShare.${i}.a`, 'A')}${delBtn(`${B}.loadShare`, i)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addobj" data-p="${B}.loadShare" data-tpl='{"n":"Anode","a":""}'>+ Anode</button>
       <button class="btn blue sm" data-act="fillanodes">Set anode rows from hull equipment</button>

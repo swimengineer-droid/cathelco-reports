@@ -55,7 +55,19 @@
       backEmf: { path: `${B}.backEmf`, cols: ['emf', 'res'], tpl: (n) => ({ n, emf: '', res: '' }) },
       refCells: { path: `${B}.refCells`, cols: ['pot', 'res'], tpl: (n) => ({ n, pot: '', res: '' }) },
       loadShare: { path: `${B}.loadShare`, cols: ['a'], tpl: (n) => ({ n: /^anode/i.test(n) ? n : 'Anode ' + n, a: '' }) },
+      manual: { path: `${B}.manual`, cols: ['v', 'a', ...Array.from({ length: Math.max(1, +(getP(S.job, B) || {}).refCount || 2) }, (_, k) => 'ref' + (k + 1))],
+        tpl: (n) => ({ pct: pctOf(n), v: '', a: '', refs: [] }), sorted: true },
     };
+  }
+  const pctOf = (n) => { const m = /-?\d+(\.\d+)?/.exec(String(n)); return m ? +m[0] : String(n); };
+  /** Insert a manual-mode row in % order; "check me" marks on later rows move down with them. */
+  function insertSorted(path, row) {
+    const j = S.job, arr = getP(j, path) || [];
+    let at = arr.findIndex((r) => +r.pct > +row.pct); if (at < 0) at = arr.length;
+    arr.splice(at, 0, row); setP(j, path, arr);
+    const re = new RegExp('^' + path.replace(/\./g, '\\.') + '\\.(\\d+)(\\..*)$');
+    j.unconfirmed = (j.unconfirmed || []).map((p) => { const m = re.exec(p); return m && +m[1] >= at ? `${path}.${+m[1] + 1}${m[2]}` : p; });
+    return at;
   }
   const SECS = (t) => (t.kind === 'mgps' ? ['mgps_tests'] : S.job.type === 'DD' ? ['undocking'] : ['testing', ...(t.ui === 0 ? ['cellplot'] : [])]);
   const photosFor = (t) => (S.job.photos || []).filter((p) => SECS(t).includes(p.section) && (p.unit || 0) === t.ui);
@@ -108,12 +120,12 @@
 Put each reading you can read clearly into the matching box (by "id"). Rules:
 - Only use values you can actually read. Never estimate or invent. Copy the value exactly as displayed, with its unit, e.g. "235 V", "-852 mV", "O.L.", "19.5 MΩ", "0.1 Ω", "84 A", "15 %".
 - Work out which box from what the photo shows: labels or tags on cables, the meter's function (V, mV, A, Ω), the panel's screen headings, the engineer's photo title, and the order of photos.
-- The panel display in manual mode shows the output %: match it to the manual mode row with the same %. In automatic mode it shows output %, current, voltage and reference cell readings.
+- The panel display in manual mode shows the output %: match it to the manual mode row with the same %. If there is no manual mode row for that % yet, put the readings in "extra" with table "manual", row = the % as a number (e.g. "50"), and values v (voltage), a (current), ref1, ref2… (reference cells). In automatic mode the display shows output %, current, voltage and reference cell readings.
 - Video frames of one video are in time order; take the settled value, not one that is still changing.
 - If a reading clearly belongs to a table row that does not exist yet (e.g. anode 3 when the form only has anodes 1–2), put it in "extra" for one of tablesThatCanTakeNewRows.
 - If you can read a value but cannot tell which box it belongs to, put it in "unread" with what you saw.
 Return JSON only: {"readings":[{"box":"<id>","value":"<as displayed>","photo":<photo number>}],"extra":[{"table":"<name>","row":"<anode / cell number>","values":{"<column>":"<value>"},"photo":<n>}],"unread":[{"photo":<n>,"saw":"<what was visible>"}]}
-Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a · mgpsAnodes: set, disp, meas.`;
+Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a · mgpsAnodes: set, disp, meas · manual: v, a, ref1, ref2….`;
     const out = await AppStore.claude({ system, content, maxTokens: 4000 });
     const s = out.indexOf('{'), e = out.lastIndexOf('}');
     if (s < 0) throw new Error('Claude did not return any readings.');
@@ -146,9 +158,15 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
     for (const x of TR.extra) {
       if (!x.on) continue;
       const tb = TB[x.table], arr = getP(j, tb.path) || [];
-      const row = tb.tpl(String(x.row)); arr.push(row); setP(j, tb.path, arr);
-      const ri = arr.length - 1;
-      for (const c of tb.cols) if (x.values[c] != null && String(x.values[c]).trim()) { row[c] = tidy(String(x.values[c]).trim(), { emf: 'mV', pot: 'mV', a: 'A', set: 'A', disp: 'A', meas: 'A' }[c] || ''); mark(`${tb.path}.${ri}.${c}`); n++; }
+      let row, ri;
+      const same = x.table === 'manual' ? arr.findIndex((r) => +r.pct === +pctOf(x.row)) : -1;
+      if (same >= 0) { row = arr[same]; ri = same; } // a row for that % already exists: fill it
+      else if (tb.sorted) { row = tb.tpl(String(x.row)); ri = insertSorted(tb.path, row); }
+      else { row = tb.tpl(String(x.row)); arr.push(row); setP(j, tb.path, arr); ri = arr.length - 1; }
+      for (const c of tb.cols) if (x.values[c] != null && String(x.values[c]).trim()) {
+        const rk = /^ref(\d+)$/.exec(c), val = tidy(String(x.values[c]).trim(), rk ? 'mV' : { emf: 'mV', pot: 'mV', v: 'V', a: 'A', set: 'A', disp: 'A', meas: 'A' }[c] || '');
+        if (rk) { row.refs = row.refs || []; row.refs[+rk[1] - 1] = val; mark(`${tb.path}.${ri}.refs.${+rk[1] - 1}`); n++; continue; }
+        row[c] = val; mark(`${tb.path}.${ri}.${c}`); n++; }
     }
     reset();
     A.save(); A.render();
@@ -178,7 +196,7 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
       h += n ? `<p>${n} reading${n > 1 ? 's' : ''} found. Untick any that are wrong, or correct the value, then add them. Boxes that already have a value are unticked.</p>` : '<p>No readings could be placed in this unit\'s boxes.</p>';
       h += `<div class="reads">${TR.items.map((x, i) => `<div class="read">${thumb(x.photo)}<div><label class="tick"><input type="checkbox" data-tr-on="${i}" ${x.on ? 'checked' : ''}><b>${esc(x.label)}</b></label>
           <input data-tr-val="${i}" value="${esc(x.value)}" aria-label="Value for ${esc(x.label)}">${x.cur ? `<div class="muted">Now: ${esc(x.cur)}</div>` : ''}</div></div>`).join('')}
-        ${TR.extra.map((x, i) => `<div class="read">${thumb(x.photo)}<div><label class="tick"><input type="checkbox" data-tr-ex="${i}" ${x.on ? 'checked' : ''}><b>New row: ${esc({ backEmf: 'Anode', refCells: 'Reference cell', loadShare: 'Load share', mgpsAnodes: 'MGPS anode' }[x.table] || x.table)} ${esc(x.row)}</b></label>
+        ${TR.extra.map((x, i) => `<div class="read">${thumb(x.photo)}<div><label class="tick"><input type="checkbox" data-tr-ex="${i}" ${x.on ? 'checked' : ''}><b>New row: ${esc({ backEmf: 'Anode', refCells: 'Reference cell', loadShare: 'Load share', mgpsAnodes: 'MGPS anode', manual: 'Manual mode' }[x.table] || x.table)} ${esc(x.row)}${x.table === 'manual' ? ' %' : ''}</b></label>
           <div class="pv">${esc(Object.entries(x.values).map(([k, v]) => `${k}: ${v}`).join(', '))}</div></div></div>`).join('')}</div>
         ${TR.unread.length ? `<p class="muted"><b>Read but not placed:</b> ${TR.unread.map((x) => esc(x.saw || '')).join('; ')}</p>` : ''}
         <div class="btns">${n ? '<button class="btn" data-tr="apply">Add ticked readings</button>' : ''}<button class="btn ghost" data-tr="cancel">Cancel</button></div>`;

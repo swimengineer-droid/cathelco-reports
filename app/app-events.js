@@ -27,6 +27,7 @@
     return ['iccpUnits', 'hullEquipment', 'ancillary', 'mgpsUnits', 'mgpsAnodes'].flatMap((k) => leafPaths(j[k], k))
       .filter((p) => !/\.title$/.test(p) && !/^(iccpUnits|mgpsUnits)\.\d+\.fields\.\d+\.0$/.test(p));
   }
+  const DEF_MANUAL = [0, 5, 10, 15, 20];
   function leafPaths(obj, base) {
     if (obj == null || typeof obj !== 'object') return [base];
     return Object.keys(obj).flatMap((k) => leafPaths(obj[k], `${base}.${k}`));
@@ -223,6 +224,26 @@
     },
     confirm(b) { confirmPath(b.dataset.p); save(); render(); },
     confirmall() { if (confirm('Mark every copied field as checked?')) { S.job.unconfirmed = []; save(); render(); } },
+    manclear(b) { // reset the manual mode table to the standard empty rows, with Undo
+      const p = b.dataset.p, t = getP(S.job, p.replace(/\.manual$/, '')) || {}, nRef = Math.max(1, +t.refCount || 2);
+      const snap = JSON.stringify(S.job);
+      setP(S.job, p, DEF_MANUAL.map((pct) => ({ pct, v: '', a: '', refs: Array(nRef).fill('') })));
+      S.job.unconfirmed = (S.job.unconfirmed || []).filter((x) => !x.startsWith(p + '.'));
+      save(); render();
+      if (window.__clear) window.__clear.undoToast('Manual mode table cleared', snap);
+    },
+    manadd(b) { // add a row at the typed %, in order
+      const v = parseFloat(String(($('#manPct') || {}).value || '').replace(',', '.'));
+      if (!isFinite(v) || v < 0 || v > 100) { toast('Type a % from 0 to 100 first'); return; }
+      const p = b.dataset.p, arr = getP(S.job, p) || [];
+      if (arr.some((r) => +r.pct === v)) { toast(`There is already a ${v} % row`); return; }
+      const t = getP(S.job, p.replace(/\.manual$/, '')) || {}, nRef = Math.max(1, +t.refCount || 2);
+      let at = arr.findIndex((r) => +r.pct > v); if (at < 0) at = arr.length;
+      arr.splice(at, 0, { pct: v, v: '', a: '', refs: Array(nRef).fill('') }); setP(S.job, p, arr);
+      const re = new RegExp('^' + p.replace(/\./g, '\\.') + '\\.(\\d+)(\\..*)$');
+      S.job.unconfirmed = (S.job.unconfirmed || []).map((x) => { const m = re.exec(x); return m && +m[1] >= at ? `${p}.${+m[1] + 1}${m[2]}` : x; });
+      save(); render();
+    },
     addrow(b) { const a = getP(S.job, b.dataset.p) || []; a.push(Array(+b.dataset.n).fill('')); setP(S.job, b.dataset.p, a); save(); render(); },
     addobj(b) { const a = getP(S.job, b.dataset.p) || []; a.push(JSON.parse(b.dataset.tpl)); setP(S.job, b.dataset.p, a); save(); render(); },
     moverow(b) {

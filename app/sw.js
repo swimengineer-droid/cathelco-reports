@@ -1,5 +1,5 @@
 /* Offline cache for the Cathelco report app. Bump VERSION when files change. */
-const VERSION = 'cr-v2.4.0';
+const VERSION = 'cr-v2.5.0';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'template.js', 'zip.js', 'report-core.js', 'docx-build.js', 'print-view.js',
   'app-data.js', 'app-store.js', 'app.js', 'app-steps.js', 'app-events.js', 'app-sysread.js', 'app-photonotes.js', 'app-onboard.js', 'app-testread.js', 'app-preview.js', 'app-clear.js', 'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2', 'fonts/barlow-semi-condensed-latin-600-normal.woff2', 'fonts/barlow-semi-condensed-latin-700-normal.woff2', 'sample-holmes.json', 'logo.png', 'footer.png', 'icon-192.png', 'icon-512.png'];
 // Each file is fetched with ?v=VERSION so the web host can't hand back an old copy, then stored under its plain name.

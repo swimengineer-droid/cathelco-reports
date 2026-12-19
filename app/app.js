@@ -22,6 +22,7 @@
 
   // ---------- feedback ----------
   function toast(msg, ms = 2600) {
+    document.querySelectorAll('.toast').forEach((x) => x.remove()); // one message at a time
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
     setTimeout(() => t.remove(), ms);
   }

@@ -318,10 +318,23 @@
 
   // ---------- which sections go in the report ----------
   /** True unless the section was unticked on the Create report page. */
-  const sectionOn = (job, key) => !((job && job.omit) || {})[key];
+  /** True when any MGPS unit has its details filled in (panel location, input, output, type, serial…) or a control unit photo. */
+  const MANUAL_NA = 'Manual mode tests N/A due to output failure.';
+  /** What the report says when the manual mode table is empty ('' = say nothing). */
+  const manualNA = (tt) => (tt && tt.manualNA != null ? String(tt.manualNA).trim() : MANUAL_NA);
+  function mgpsGiven(job) {
+    const units = (job && job.mgpsUnits) || [];
+    return units.some((u) => (u.fields || []).some((f) => String(f[1] || '').trim())) || ((job && job.photos) || []).some((p) => p.section === 'mgps_unit');
+  }
+  /** Systems that actually go in the report: MGPS is left out when no MGPS system description was given. */
+  function effInclude(job) {
+    const inc = (job && job.include) || { iccp: true, mgps: true };
+    return { ...inc, iccp: !!inc.iccp, mgps: !!inc.mgps && mgpsGiven(job) };
+  }
+  const sectionOn = (job, key) => !((job && job.omit) || {})[key] && !(/^mgps/.test(key) && !effInclude(job).mgps);
   /** The report's sections in order, for the tick list: { key, label }. ICCP testing is listed per unit. */
   function reportSections(job) {
-    const inc = job.include || { iccp: true, mgps: true }, out = [], add = (key, label, ok = true) => { if (ok) out.push({ key, label }); };
+    const inc = effInclude(job), out = [], add = (key, label, ok = true) => { if (ok) out.push({ key, label }); };
     add('purpose', 'Purpose of Attendance');
     const iccpUnits = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
     if (job.type === 'DD') {
@@ -460,6 +473,7 @@
     // Same serial on ICCP and MGPS
     const serialOf = (units) => (units || []).map((u) => ((u.fields || []).find((f) => /serial/i.test(f[0])) || [])[1]).filter(Boolean).map((s) => s.trim().toUpperCase());
     const iS = serialOf(job.iccpUnits), mS = serialOf(job.mgpsUnits);
+    if (job.include?.mgps && !mgpsGiven(job)) out.push({ level: 'info', where: 'Systems', msg: 'No MGPS system description given, so MGPS is left out of the report (description, inspection, output tests and the MGPS findings). Fill in the MGPS unit details to include it.' });
     if (job.include?.iccp && job.include?.mgps) for (const s of iS) if (mS.includes(s)) out.push({ level: 'warn', where: 'Systems', msg: `Same serial number "${s}" on ICCP and MGPS units ${NDASH} check (copied template?)` });
 
     // Days billed vs attendance dates
@@ -567,7 +581,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, sectionOn, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

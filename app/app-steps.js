@@ -203,6 +203,9 @@
       <tr>${uin(`${B}.auto.output`, '%')}${uin(`${B}.auto.current`, 'A')}${uin(`${B}.auto.voltage`, 'V')}${refTds(`${B}.auto`)}</tr></table>
       <h3>Manual mode</h3><table class="ed"><tr><th>%</th><th>Voltage</th><th>Current</th>${Array.from({ length: nRef }, (_, i) => `<th>Ref ${i + 1}</th>`).join('')}</tr>
       ${(t.manual || []).map((r, i) => `<tr><td style="width:44px;text-align:center"><b>${r.pct}</b></td>${uin(`${B}.manual.${i}.v`, 'V')}${uin(`${B}.manual.${i}.a`, 'A')}${refTds(`${B}.manual.${i}`)}</tr>`).join('')}</table>
+      <div class="btns" style="margin:4px 0 8px"><span class="addpct"><input id="manPct" inputmode="decimal" placeholder="%" aria-label="New row %"><button class="btn ghost sm" data-act="manadd" data-p="${B}.manual">+ Row at this %</button></span>
+        <button class="btn ghost sm clrt" data-act="manclear" data-p="${B}.manual">Clear table</button></div>
+      ${(t.manual || []).some((r) => [r.v, r.a, ...(r.refs || [])].some((x) => String(x || '').trim())) ? '' : `<label class="f"><span>Table empty – the report says (clear this box to say nothing)</span><input data-b="${B}.manualNA" value="${esc(RC.manualNA(t))}"></label>`}
       <label class="tick" style="margin:4px 0 8px"><input type="checkbox" data-bc="${B}.manualGraph" ${t.manualGraph ? 'checked' : ''}> Add a graph of these results to the report</label>
       ${t.manualGraph ? (() => { const g2 = RC.manualChartSVG(t.manual, nRef, 'Manual mode results'); return g2 ? `<div class="graph">${g2.svg.replace('<svg ', '<svg role="img" aria-label="Manual mode graph" ')}</div>` : '<p class="muted">The graph appears once at least two rows have readings.</p>'; })() : ''}
       <h3>Load share at 20 %</h3><table class="ed"><tr><th>Anode</th><th>Load</th><th></th></tr>${(t.loadShare || []).map((r, i) => `<tr><td>${inp(`${B}.loadShare.${i}.n`)}</td>${uin(`${B}.loadShare.${i}.a`, 'A')}${delBtn(`${B}.loadShare`, i)}</tr>`).join('')}</table>
@@ -282,6 +285,7 @@
     const secs = RC.reportSections(S.job), nOff = secs.filter((x) => !RC.sectionOn(S.job, x.key)).length;
     return `<details class="card" ${nOff ? 'open' : ''}><summary><h2>Sections in the report <small>${secs.length - nOff} of ${secs.length}</small></h2></summary>
       <p class="muted" style="margin-top:0">Untick a section to leave it out of the Word report, the PDF and the preview – its photos and checks are left out too. Nothing you have entered is deleted.</p>
+      ${S.job.include.mgps && !RC.mgpsGiven(S.job) ? '<div class="warn">No MGPS system description given, so MGPS is left out of the report. Fill in the MGPS unit details on the Systems page to include it.</div>' : ''}
       <div class="secpick">${secs.map((x) => `<label class="tick"><input type="checkbox" data-omit="${esc(x.key)}" ${RC.sectionOn(S.job, x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</div></details>
       <div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically.</p>
       ${w.length ? w.map((x) => `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`).join('') : '<div class="warn info">No problems found.</div>'}</div>

@@ -6,7 +6,7 @@
   const { S, setP } = A;
   const main = document.getElementById('main');
   // Paths that are labels rather than readings, so Clear keeps them
-  const KEEP = /(\.(m|n|pos|no|group|title|type)$)|(^|\.)fields\.\d+\.0$|(^|\.)(hull|anodes)\.\d+\.0$|^photos\./;
+  const KEEP = /(\.(m|n|pos|no|group|title|type|manualNA)$)|(^|\.)fields\.\d+\.0$|(^|\.)(hull|anodes)\.\d+\.0$|^photos\./;
 
   const own = (card) => [...card.querySelectorAll('[data-b]')].filter((el) => el.closest('.card') === card);
   const clearable = (el) => el.tagName !== 'SELECT' && el.type !== 'checkbox' && el.type !== 'radio' && !el.disabled && !el.readOnly;
@@ -27,13 +27,14 @@
   new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; decorate(); }); }).observe(main, { childList: true, subtree: true });
 
   function undoToast(msg, snap) {
-    document.querySelectorAll('.toast.undo').forEach((t) => t.remove());
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
     const t = document.createElement('div'); t.className = 'toast undo';
     t.innerHTML = `<span></span><button type="button">Undo</button>`; t.firstChild.textContent = msg;
     t.querySelector('button').onclick = () => { S.job = JSON.parse(snap); A.save(); A.render(); t.remove(); A.toast('Put back'); };
     document.body.appendChild(t); setTimeout(() => t.remove(), 10000);
   }
 
+  window.__clear = { undoToast };
   main.addEventListener('click', (e) => {
     const b = e.target.closest('[data-clear]'); if (!b || !S.job) return;
     const card = b.closest('.card'), els = own(card).filter(clearable);

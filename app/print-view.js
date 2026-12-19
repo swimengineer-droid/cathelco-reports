@@ -85,7 +85,7 @@
     const ON = (k) => R.sectionOn(job, k); // sections unticked on the Create report page are left out
     const SEC_ORDER = ((g.AppData && g.AppData.PHOTO_SECTIONS && g.AppData.PHOTO_SECTIONS[job.type]) || []).map((x) => x.key);
     job.photos = R.orderPhotos(job, job.photos || [], SEC_ORDER);
-    const t = job.text || {}, tests = job.tests || {}, inc = job.include || { iccp: true, mgps: true }, cov = job.cover || {};
+    const t = job.text || {}, tests = job.tests || {}, inc = R.effInclude(job), cov = job.cover || {};
     const UNIT_KIND = (sec) => (['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'].includes(sec) ? 'iccpUnits' : ['mgps_unit', 'mgps_inspection', 'mgps_tests'].includes(sec) ? 'mgpsUnits' : null);
     const unitsOf = (sec) => { const k = UNIT_KIND(sec); return k ? (job[k] || []) : []; };
     const unitIdx = (p) => Math.min(p.unit || 0, Math.max(0, unitsOf(p.section).length - 1));
@@ -271,7 +271,9 @@
           if (clOn || mainsOn || emfOn || refOn || earthOn || nz(TU('testing'))) head(false);
           if (clOn) o += dt('SYSTEM CHECKLIST', ['Check', 'Result'], tt.checklist.map((c, i) => [(R.CHECKLIST[i] || {}).q || c.q, c.a]));
           if (mainsOn || emfOn || refOn) o += '<h2>Unit switched off with cables disconnected</h2>';
-          if (mainsOn) o += dt('MAINS INPUT VOLTAGE', ['Measurement', 'Voltage'], tt.mains.filter((r) => nz(r.v)).map((r) => [r.m, R.withUnit(r.v, 'V')]));
+          if (mainsOn) { const mr = tt.mains.filter((r) => nz(r.v)), per = Math.min(3, mr.length), rows3 = [];
+            for (let k = 0; k < mr.length; k += per) rows3.push(Array.from({ length: per }, (_, c) => mr[k + c]).flatMap((r) => (r ? [r.m, R.withUnit(r.v, 'V')] : ['', ''])));
+            o += dt('MAINS INPUT VOLTAGE', Array.from({ length: per }, () => ['Measurement', 'Voltage']).flat(), rows3); }
           if (emfOn) o += dt('ANODE BACK EMF', ['Anode', 'Back EMF', 'Resistance'], tt.backEmf.map((r) => [r.n, R.withUnit(r.emf, 'mV'), res('a', 'x', r.res)]));
           if (refOn) o += dt('MEASURED REFERENCE CELL POTENTIAL' + (tt.refCells.length > 1 ? 'S' : ''), ['Reference cell', 'Potential', 'Resistance'], tt.refCells.map((r) => [r.n, R.withUnit(r.pot, 'mV'), res('r', 'x', r.res)]));
           if (emfOn || refOn) o += '<p class="ol">O.L. = reading above meter range.</p>';
@@ -281,10 +283,11 @@
           const au = tt.auto || {};
           const autoOn = [au.output, au.current, au.voltage, ...(au.refs || [])].some(nz);
           const manRows = (tt.manual || []).filter((r) => [r.v, r.a, ...(r.refs || [])].some(nz));
+          const manNA = !manRows.length && R.manualNA(tt);
           const loadRows = (tt.loadShare || []).filter((r) => nz(r.a));
-          if (autoOn || manRows.length || loadRows.length || ['autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'].some((k) => nz(TU(k)))) head(true);
+          if (autoOn || manRows.length || manNA || loadRows.length || ['autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'].some((k) => nz(TU(k)))) head(true);
           if (autoOn || nz(TU('autoMode'))) o += '<h2>Automatic mode tests</h2>' + (autoOn ? '<p class="kn">The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:</p>' + dt(null, ['Output', 'Current', 'Voltage', ...refH], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]]) : '') + blocks(TU('autoMode'));
-          if (manRows.length || nz(TU('manualMode'))) o += '<h2>Manual mode tests</h2>' + (manRows.length ? '<p class="kn">The system was then switched into manual mode to further test its functionality.</p>' + dt(null, ['System %', 'Voltage', 'Current', ...refH], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))])) : '') + (tt.manualGraph ? manualGraph(tt, ui) : '') + blocks(TU('manualMode'));
+          if (manRows.length || manNA || nz(TU('manualMode'))) o += '<h2>Manual mode tests</h2>' + (manNA ? `<p>${esc(manNA)}</p>` : '') + (manRows.length ? '<p class="kn">The system was then switched into manual mode to further test its functionality.</p>' + dt(null, ['System %', 'Voltage', 'Current', ...refH], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))])) : '') + (tt.manualGraph ? manualGraph(tt, ui) : '') + blocks(TU('manualMode'));
           if (loadRows.length || nz(TU('loadShare'))) o += '<h2>Load share test at 20 %</h2>' + (loadRows.length ? '<p class="kn">With the system operating at 20 %, the following loads were recorded at each anode:</p>' + dt(null, ['Anode', 'Load'], loadRows.map((r) => [r.n, R.withUnit(r.a, 'A')])) : '') + blocks(TU('loadShare'));
           if (nz(TU('alarm'))) o += '<h2>System alarm</h2>' + blocks(TU('alarm'));
           if (nz(TU('cofferdams'))) o += `<h2>${esc(job.cofferdamTitle || 'Cofferdams')}</h2>` + blocks(TU('cofferdams'));

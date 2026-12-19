@@ -169,7 +169,7 @@
     const I = makeImages();
     const t = job.text || {};
     const tests = job.tests || {};
-    const inc = job.include || { iccp: true, mgps: true };
+    const inc = R.effInclude(job); // MGPS drops out when no MGPS system description was given
     const UNIT_KIND = (sec) => (['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'].includes(sec) ? 'iccpUnits' : ['mgps_unit', 'mgps_inspection', 'mgps_tests'].includes(sec) ? 'mgpsUnits' : null);
     const unitsOf = (sec) => { const k = UNIT_KIND(sec); return k ? (job[k] || []) : []; };
     const unitIdx = (p) => Math.min(p.unit || 0, Math.max(0, unitsOf(p.section).length - 1));
@@ -459,7 +459,13 @@
           if (clOn || mainsOn || emfOn || refOn || earthOn || nz(TU('testing'))) head(false);
           if (clOn) out.push(dataTable('SYSTEM CHECKLIST', ['Check', 'Result'], tt.checklist.map((c, i) => [(R.CHECKLIST[i] || {}).q || c.q, c.a]), [5800, 3227]));
           if (mainsOn || emfOn || refOn) out.push(h2('Unit switched off with cables disconnected'));
-          if (mainsOn) out.push(dataTable('MAINS INPUT VOLTAGE', ['Measurement', 'Voltage'], tt.mains.filter((r) => nz(r.v)).map((r) => [r.m, R.withUnit(r.v, 'V')]), [4513, 4514]));
+          if (mainsOn) { // compact: three readings across each row
+            const mr = tt.mains.filter((r) => nz(r.v)), per = Math.min(3, mr.length), rows3 = [];
+            for (let k = 0; k < mr.length; k += per) rows3.push(Array.from({ length: per }, (_, c) => mr[k + c]).flatMap((r) => (r ? [r.m, R.withUnit(r.v, 'V')] : ['', ''])));
+            const cwm = Array.from({ length: per * 2 }, (_, c) => (c % 2 ? 1100 : 1909));
+            const tot = cwm.reduce((a, b) => a + b, 0); cwm[cwm.length - 1] += W - tot;
+            out.push(dataTable('MAINS INPUT VOLTAGE', Array.from({ length: per }, () => ['Measurement', 'Voltage']).flat(), rows3, cwm));
+          }
           if (emfOn) out.push(dataTable('ANODE BACK EMF', ['Anode', 'Back EMF', 'Resistance'], tt.backEmf.map((r) => [r.n, R.withUnit(r.emf, 'mV'), resColour('anode', 'x', r.res)]), [3009, 3009, 3009]));
           if (refOn) out.push(dataTable('MEASURED REFERENCE CELL POTENTIAL' + (tt.refCells.length > 1 ? 'S' : ''), ['Reference cell', 'Potential', 'Resistance'], tt.refCells.map((r) => [r.n, R.withUnit(r.pot, 'mV'), resColour('ref', 'x', r.res)]), [3009, 3009, 3009]).replace(/<w:p><w:pPr><w:spacing w:after="200" w:before="0"\/><\/w:pPr><\/w:p>$/, ''));
           if (emfOn || refOn) out.push(olNote());
@@ -472,8 +478,9 @@
           const au = tt.auto || {};
           const autoOn = [au.output, au.current, au.voltage, ...(au.refs || [])].some(nz);
           const manRows = (tt.manual || []).filter((r) => [r.v, r.a, ...(r.refs || [])].some(nz));
+          const manNA = !manRows.length && R.manualNA(tt);
           const loadRows = (tt.loadShare || []).filter((r) => nz(r.a));
-          const runOn = autoOn || manRows.length || loadRows.length || ['autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'].some((k) => nz(TU(k)));
+          const runOn = autoOn || manRows.length || manNA || loadRows.length || ['autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'].some((k) => nz(TU(k)));
           if (runOn) head(true);
           if (autoOn || nz(TU('autoMode'))) {
             out.push(h2('Automatic mode tests'));
@@ -483,8 +490,9 @@
             }
             out.push(blocks(TU('autoMode')));
           }
-          if (manRows.length || nz(TU('manualMode'))) {
+          if (manRows.length || manNA || nz(TU('manualMode'))) {
             out.push(h2('Manual mode tests'));
+            if (manNA) out.push(body(manNA));
             if (manRows.length) {
               out.push(body('The system was then switched into manual mode to further test its functionality.', { keepNext: true }));
               out.push(dataTable(null, ['System %', 'Voltage', 'Current', ...refHdr], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))]), cw(3 + nRef)));
@@ -569,7 +577,7 @@
   function fileName(job) {
     const R = RC();
     const v = ((job.vessel || {}).name || 'VESSEL').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim().replace(/[\s-]+/g, '_');
-    const inc = job.include || { iccp: true, mgps: true };
+    const inc = R.effInclude(job);
     const sys = [inc.iccp && 'ICCP', inc.mgps && 'MGPS'].filter(Boolean).join('_');
     const d = R.parseISO(job.dateStart);
     const when = d ? `${R.MONTHS[d.getUTCMonth()].slice(0, 3)} ${String(d.getUTCFullYear()).slice(2)}` : '';

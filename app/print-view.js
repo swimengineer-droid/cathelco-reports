@@ -4,14 +4,14 @@
   const rich = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b class="nv">$1</b>').replace(/([\w.+-]+@[\w-]+\.[\w.]+)/g, '<b class="nv">$1</b>');
 
   const CSS = `
-  @page{size:A4;margin:6mm 0 4mm 0;@bottom-right{content:counter(page);color:#3E8ED0;font:10pt Arial;margin-right:12mm}}
+  @page{size:A4;margin:8mm 0 6mm 0;@bottom-right{content:counter(page);color:#3E8ED0;font:10pt Arial;margin-right:12mm}}
   #print,#print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #print{font:10pt/1.32 Arial,Helvetica,sans-serif;color:#1E2633}
   #print table.page{width:100%;border-collapse:collapse}
-  #print table.page>thead td{height:23mm;vertical-align:top;padding:3mm 0 0 6mm}
-  #print table.page>thead img{height:18mm}
-  #print table.page>tfoot td{height:22mm;text-align:center;vertical-align:bottom}
-  #print table.page>tfoot img{width:112mm}
+  #print table.page>thead td{height:18.5mm;vertical-align:top;padding:4mm 0 0 6mm}
+  #print table.page>thead img{height:21mm;display:block;margin-bottom:-6.5mm} /* the logo image has blank space under the lettering */
+  #print table.page>tfoot td{height:24mm;text-align:center;vertical-align:bottom}
+  #print table.page>tfoot img{width:118mm}
   #print .body{padding:0 25.4mm}
   #print h1{font-size:14pt;color:#0B2A5B;border-bottom:1pt solid #3E8ED0;padding-bottom:2pt;margin:12pt 0 8pt;break-after:avoid}
   #print h2{font-size:11pt;color:#3E8ED0;margin:10pt 0 5pt;break-after:avoid}

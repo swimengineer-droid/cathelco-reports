@@ -4,7 +4,7 @@
   const A = window.__app;
   const { S } = A;
   const PAGE_W = 794, PAGE_H = 1123;                 // A4 at 96 dpi
-  const MM = PAGE_W / 210, BODY_H = Math.round(241 * MM); // 297 mm less 6 top, 23 header, 23 footer, 4 bottom
+  const MM = PAGE_W / 210, BODY_H = Math.round(240.5 * MM); // 297 mm less 8 top, 18.5 header (logo overhangs its blank space), 24 footer, 6 bottom
   let urls = [];
 
   async function photoUrls() {

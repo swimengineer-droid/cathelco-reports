@@ -76,11 +76,12 @@
   async function saveNow() { clearTimeout(saveT); if (S.job) await Store.put('jobs', JSON.parse(JSON.stringify(S.job))); }
 
   // ---------- small renderers ----------
-  const need = (p) => S.job && (S.job.unconfirmed || []).includes(p);
+  const RC_pending = (j) => window.ReportCore.pendingChecks(j);
+  const need = (p) => S.job && (S.job.unconfirmed || []).includes(p) && RC_pending(S.job).includes(p);
   function inp(p, o = {}) {
     const v = getP(S.job, p);
     const cls = need(p) ? 'chk need' : 'chk';
-    const tag = need(p) ? `<span class="needtag" data-act="confirm" data-p="${p}">check me ✓</span>` : '';
+    const tag = need(p) ? `<button type="button" class="needtag" data-act="confirm" data-p="${p}" title="Confirm this value is right">check me ✓</button>` : '';
     const attrs = `data-b="${p}" ${o.list ? `list="${o.list}"` : ''} ${o.mode ? `inputmode="${o.mode}"` : ''} placeholder="${esc(o.ph || '')}" ${o.type ? `type="${o.type}"` : ''} ${o.check ? `data-check="${o.check}"` : ''}`;
     const field = o.area ? `<textarea ${attrs}>${esc(v)}</textarea>` : `<input ${attrs} value="${esc(v)}">`;
     if (o.label) return `<label class="f ${cls}"><span>${esc(o.label)}${tag}</span>${field}</label>`;
@@ -162,7 +163,7 @@
     document.body.dataset.view = S.view;
     const nav = $('#steps'), flow = $('#flow');
     if (S.view === 'job') {
-      const nUn = (S.job.unconfirmed || []).length;
+      const nUn = RC_pending(S.job).length;
       const order = stepsFor(S.job);
       if (!order.includes(S.step)) S.step = order[0];
       const at = order.indexOf(S.step);
@@ -279,8 +280,8 @@
   // ---------- SYSTEMS step ----------
   function stepSystems() {
     const j = S.job;
-    const nUn = (j.unconfirmed || []).length;
-    return `${nUn ? `<div class="warn warn"><b>${nUn} copied field(s) to check.</b> Tap "check me" on each, or edit it. <button class="btn sm" data-act="confirmall">Confirm all</button></div>` : ''}
+    const nUn = RC_pending(j).length;
+    return `${nUn ? `<div class="warn warn"><b>${nUn} copied field(s) to check.</b> Tap "check me ✓" next to each one once you've checked it (editing a field confirms it too). <button class="btn sm" data-act="confirmall">✓ Mark all as checked</button></div>` : ''}
       ${j.include.iccp ? `<div class="card"><h2>ICCP units and hull equipment</h2><p class="muted" style="margin-top:0">Each unit has its own hull equipment table – it appears directly under that unit in the System Description.</p>${kvEditor('iccpUnits', 'ICCP')}</div>
       <div class="card"><h2>Ancillary equipment</h2>${gridEditor('ancillary', ['Qty', 'Ancillary equipment'], 2)}<p class="muted">e.g. 1 × Shaft earthing assembly, 1 × Rudder stock bonding.</p></div>` : ''}
       ${j.include.mgps ? `<div class="card"><h2>MGPS units and anodes</h2>${kvEditor('mgpsUnits', 'MGPS')}</div>` : ''}

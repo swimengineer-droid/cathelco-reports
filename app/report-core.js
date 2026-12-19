@@ -206,7 +206,11 @@
     o += `<text x="${x1 + 30}" y="${mid + 12}" font-size="30" font-weight="700" fill="${NAVY}">Bow</text><text x="${x0 - 30}" y="${mid + 12}" font-size="30" font-weight="700" fill="${NAVY}" text-anchor="end">Stern</text>`;
     o += `<text x="${(x0 + bowStart) / 2}" y="${mid - 16}" font-size="30" font-weight="700" fill="${MUTED}" text-anchor="middle">Port</text><text x="${(x0 + bowStart) / 2}" y="${mid + 44}" font-size="30" font-weight="700" fill="${MUTED}" text-anchor="middle">Starboard</text>`;
     // positions, bow (first row) to stern (last row)
-    const px = (i) => (n === 1 ? (x0 + x1) / 2 : x1 - 170 - (i * (x1 - 170 - (x0 + 90))) / (n - 1));
+    // Rows are normally listed bow first; if the names say they run stern first, place them that way round
+    const fwdness = (t) => (/\b(bow|fwd|forward|fore|forepeak)\b/i.test(t) ? 1 : /\b(stern|aft|rudder|engine|er|transom|poop)\b/i.test(t) ? -1 : 0);
+    const mi = (n - 1) / 2, trend = rows.reduce((a, r, i) => a + fwdness(String(r.pos || '')) * (i - mi), 0);
+    const px0 = (i) => (n === 1 ? (x0 + x1) / 2 : x1 - 170 - (i * (x1 - 170 - (x0 + 90))) / (n - 1));
+    const px = trend > 0 ? (i) => px0(n - 1 - i) : px0;
     const gap = n > 1 ? (x1 - 170 - (x0 + 90)) / (n - 1) : 600;
     const bw = Math.min(270, stagger ? 2 * gap - 40 : gap - 24), fs = bw < 180 ? 21 : bw < 220 ? 24 : 28;
     rows.forEach((r, i) => {
@@ -449,6 +453,16 @@
 
   /** Returns a list of {level:'error'|'warn'|'info', where, msg}. Never changes the job. */
   /** Where a data path is edited in the app: { step, tab, sel } – used to jump from a check to the box. */
+  /** "check me" fields that still matter: the value exists and isn't blank, and its system is shown in the job. */
+  function pendingChecks(job) {
+    const inc = (job && job.include) || {};
+    const val = (p) => p.split('.').reduce((o, k) => (o == null ? o : o[k]), job);
+    return ((job && job.unconfirmed) || []).filter((p) => {
+      if (/^mgps/i.test(p) && !inc.mgps) return false;
+      if (/^(iccpUnits|hullEquipment|ancillary)\b/.test(p) && !inc.iccp) return false;
+      const v = val(p); return v != null && String(v).trim() !== '';
+    });
+  }
   function goTo(path) {
     const sel = `[data-b="${path}"]`;
     let m;
@@ -482,8 +496,11 @@
     }
 
     // Copied fields not yet confirmed
-    const unconf = (job.unconfirmed || []);
-    if (unconf.length) out.push({ level: 'warn', where: 'Systems', msg: `${unconf.length} field(s) copied from the vessel record are not confirmed yet (marked "check me")`, go: { ...goTo(unconf[0]), sel: '.need, .chk.need, ' + goTo(unconf[0]).sel } });
+    const unconf = pendingChecks(job);
+    if (unconf.length) {
+      const g0 = goTo(unconf[0]);
+      out.push({ level: 'warn', where: g0.step === 'job' ? 'Job details' : g0.step === 'tests' ? 'Tests' : 'Systems', msg: `${unconf.length} field(s) copied or read by Claude are not confirmed yet (marked "check me"). Tap ✓ on each one, or mark them all as checked.`, go: { ...g0, sel: '.chk.need, ' + g0.sel }, act: { name: 'confirmall', label: `✓ Mark all ${unconf.length} as checked` } });
+    }
 
     // Same serial on ICCP and MGPS
     const serialOf = (units) => (units || []).map((u) => ((u.fields || []).find((f) => /serial/i.test(f[0])) || [])[1]).filter(Boolean).map((s) => s.trim().toUpperCase());
@@ -601,7 +618,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, pendingChecks, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, lintText,
   };

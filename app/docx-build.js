@@ -527,7 +527,7 @@
         if (cp.table !== false) out.push(dataTable(`CELL PLOT RESULTS (${el.toUpperCase()} HALF-CELL)`, ['Position', 'Port OFF', 'Port ON', 'Stbd OFF', 'Stbd ON'],
           cp.rows.map((r) => [{ t: r.pos, b: true }, ...['pOff', 'pOn', 'sOff', 'sOn'].map((k) => ({ t: R.withUnit(r[k], 'mV'), b: k.endsWith('On') }))]),
           [2256, 1692, 1693, 1693, 1693], { center: [1, 2, 3, 4] }));
-        if (cp.diagram !== false && images['chart-cellplot']) out.push(para(I.drawing('chart-cellplot', images['chart-cellplot'], 602, 520), { jc: 'center', before: 120, after: 160, keepNext: false }));
+        if (cp.diagram !== false && images['chart-cellplot']) out.push(para(I.drawing('chart-cellplot', images['chart-cellplot'], 446, 385), { jc: 'center', before: 100, after: 120, keepNext: false }));
         out.push(blocks(t.cellPlot));
       }
       spares();
@@ -539,7 +539,9 @@
     // ---------- package ----------
     const T = g.CATHELCO_TEMPLATE;
     const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId7"/><w:footerReference w:type="default" r:id="rId8"/><w:footerReference w:type="first" r:id="rId9"/><w:pgSz w:w="11907" w:h="16840" w:orient="portrait"/><w:pgMar w:top="2000" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="510" w:gutter="0"/><w:pgNumType/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>';
-    const documentXml = T.docRoot + '<w:body>' + out.join('') + sect + '</w:body></w:document>';
+    // Word needs a paragraph after a final table; keep it 1 pt high so a full last page can't spill onto a blank one
+    const endPara = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
+    const documentXml = T.docRoot + '<w:body>' + out.join('') + endPara + sect + '</w:body></w:document>';
     const relBase = [
       ['rId1', 'styles', 'styles.xml'], ['rId2', 'numbering', 'numbering.xml'], ['rId3', 'footnotes', 'footnotes.xml'], ['rId4', 'endnotes', 'endnotes.xml'],
       ['rId5', 'settings', 'settings.xml'], ['rId6', 'header', 'header1.xml'], ['rId7', 'header', 'header2.xml'], ['rId8', 'footer', 'footer1.xml'],

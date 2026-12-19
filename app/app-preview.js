@@ -28,11 +28,21 @@
   function paginate(src, pages) {
     let body = newSheet(pages);
     const over = () => body.scrollHeight > BODY_H - 14; // small margin: zoomed-out line heights round up
+    const isHead = (n) => n && n.nodeType === 1 && /^H[1-3]$/.test(n.tagName);
+    // move el to a fresh sheet, taking a heading just above it along (a heading never ends a page)
+    const moveOn = (el) => {
+      body.removeChild(el);
+      const prev = body.lastElementChild, carry = isHead(prev) && body.childNodes.length > 1 ? prev : null;
+      if (carry) body.removeChild(carry);
+      body = newSheet(pages); if (carry) body.appendChild(carry); body.appendChild(el);
+    };
     const place = (el) => {
       if (isBreak(el) && body.childNodes.length) body = newSheet(pages);
       body.appendChild(el);
       if (!over()) return;
-      if (body.childNodes.length > 1) { body.removeChild(el); body = newSheet(pages); body.appendChild(el); }
+      // long tables and the Photograph Index flow on from where they start, row by row, as in Word
+      if (el.tagName === 'TABLE' && (el.classList.contains('idx') || el.rows.length > 8)) { splitTable(el); return; }
+      if (body.childNodes.length > 1) moveOn(el);
       if (over() && el.tagName === 'TABLE') splitTable(el);
     };
     const splitTable = (tbl) => {
@@ -43,7 +53,9 @@
       [...tbl.rows].forEach((r) => { if (!head.includes(r)) r.remove(); });
       for (const r of rows.filter((x) => !head.includes(x))) {
         (cur.tBodies[0] || cur).appendChild(r);
-        if (over() && cur.rows.length > head.length + 1) { r.remove(); body = newSheet(pages); cur = fresh(); body.appendChild(cur); (cur.tBodies[0] || cur).appendChild(r); }
+        if (!over()) continue;
+        if (cur.rows.length > head.length + 1) { r.remove(); body = newSheet(pages); cur = fresh(); body.appendChild(cur); (cur.tBodies[0] || cur).appendChild(r); }
+        else if (cur === tbl && body.childNodes.length > 1) moveOn(cur); // not even one row fits here
       }
     };
     [...src.childNodes].forEach((n) => {

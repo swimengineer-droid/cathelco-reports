@@ -130,7 +130,7 @@
     if (act === 'weeks') { const s = A.settings(); s.recWeeks = +el.value; A.saveSettings(s); }
     save(); render();
   });
-  function updateBadge() { const b = document.querySelector('.steps button[data-step="systems"] .badge'); const n = (S.job.unconfirmed || []).length; if (b) { if (n) b.textContent = n; else b.remove(); } }
+  function updateBadge() { const b = document.querySelector('.steps button[data-step="systems"] .badge'); const n = ReportCore.pendingChecks(S.job).length; if (b) { if (n) b.textContent = n; else b.remove(); } }
 
   // ---------- header ----------
   async function goHome() {
@@ -242,7 +242,11 @@
       save(); toast('System details copied – confirm each "check me" field on the Systems page.'); render();
     },
     confirm(b) { confirmPath(b.dataset.p); save(); render(); },
-    confirmall() { if (confirm('Mark every copied field as checked?')) { S.job.unconfirmed = []; save(); render(); } },
+    confirmall() { // no pop-up: done at once, with Undo
+      const snap = JSON.stringify(S.job), n = ReportCore.pendingChecks(S.job).length;
+      S.job.unconfirmed = []; save(); render();
+      if (window.__clear) window.__clear.undoToast(`${n} field(s) marked as checked`, snap); else toast('All marked as checked');
+    },
     manclear(b) { // reset the manual mode table to the standard empty rows, with Undo
       const p = b.dataset.p, t = getP(S.job, p.replace(/\.manual$/, '')) || {}, nRef = Math.max(1, +t.refCount || 2);
       const snap = JSON.stringify(S.job);
@@ -388,6 +392,16 @@
         for (const [k, l] of list) { const out = await AppStore.polish(l, S.job.text[k], ctx()); S.polishPrev[k] = S.job.text[k]; S.job.text[k] = out; await saveNow(); }
       });
       render();
+    },
+    bullet(b) { // put "- " at the start of the line(s) under the cursor, or take it off again
+      const ta = main.querySelector(`textarea[data-b="text.${b.dataset.k}"]`); if (!ta) return;
+      const v = ta.value, s0 = ta.selectionStart ?? v.length, s1 = ta.selectionEnd ?? s0;
+      const a = v.lastIndexOf('\n', s0 - 1) + 1, e0 = v.indexOf('\n', Math.max(s1 - (s1 > s0 && v[s1 - 1] === '\n' ? 1 : 0), a)), e = e0 < 0 ? v.length : e0;
+      const lines = v.slice(a, e).split('\n'), on = lines.every((l) => /^- /.test(l));
+      const nl = lines.map((l) => (on ? l.replace(/^- /, '') : '- ' + l.replace(/^\s*[-•*▪]\s*/, ''))).join('\n');
+      ta.value = v.slice(0, a) + nl + v.slice(e);
+      setP(S.job, 'text.' + b.dataset.k, ta.value); save();
+      ta.focus(); ta.setSelectionRange(a + nl.length, a + nl.length);
     },
     unpolish(b) { const k = b.dataset.k; S.job.text[k] = S.polishPrev[k]; delete S.polishPrev[k]; save(); render(); },
     stdtext(b) {

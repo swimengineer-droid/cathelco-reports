@@ -252,27 +252,32 @@
   }
 
   // ---------- TEXT ----------
+  const PH = (k) => (/^(conclusion|recommendations)$/.test(k) ? 'One point per line – each line prints as a bullet point' : 'Type your notes. Start a line with - (hyphen, space) for a bullet point');
   function stepText() {
     const j = S.job;
     const s = A.settings();
     const hide = (k) => (!j.include.mgps && /mgps/i.test(k)) || (!j.include.iccp && /^(iccpDesc|dockBottom|replacement|cofferdams|undocking|testing|autoMode|manualMode|loadShare|alarm|cellPlot|findingsIccp)/.test(k));
-    return `<div class="card"><p class="muted" style="margin:0">One item per line. <b>- </b>bullet · <b>## </b>sub-heading · <b>Note: </b>callout · <b>1. </b>numbered step · anything else is a paragraph. ✨ Polish (needs signal + API key) turns notes into report prose; you can undo it.</p>
+    return `<div class="card"><h3 style="margin-top:0">Formatting your text</h3>
+      <table class="fmtkey"><tr><td><code>- Panel secure</code></td><td>• bullet point – start the line with a hyphen and a space</td></tr>
+      <tr><td><code>## Aft unit</code></td><td>sub-heading</td></tr><tr><td><code>Note: …</code></td><td>highlighted note</td></tr>
+      <tr><td><code>1. Isolate panel</code></td><td>numbered step</td></tr><tr><td>anything else</td><td>a normal paragraph</td></tr></table>
+      <p class="muted" style="margin:8px 0 0">In Conclusion and Recommendations every line is a bullet point anyway. ✨ Polish (needs signal + API key) turns notes into report wording and keeps your bullet points; you can undo it.</p>
       <div class="btns"><button class="btn blue" data-act="polishall" ${s.apiKey ? '' : 'disabled'}>✨ Polish all sections</button></div></div>` +
       D.TEXT_SECTIONS[j.type].filter(([k]) => !hide(k)).map(([k, label, hint]) => {
         const kind = Object.keys(D.UNIT_TEXT).find((kk) => D.UNIT_TEXT[kk].includes(k));
         const units = kind ? (j[kind] || []) : [];
         const chips = (key) => (D.STANDARD_TEXT[k] || []).length ? `<div class="chips">${D.STANDARD_TEXT[k].map((x, xi) => `<button class="chip" data-act="stdtext" data-key="${key}" data-k="${k}" data-i="${xi}">+ ${esc(x.length > 48 ? x.slice(0, 46) + '…' : x)}</button>`).join('')}</div>` : '';
-        const polishBtns = (key, lab) => `<button class="btn ghost sm" data-act="polish" data-k="${key}" data-l="${esc(lab)}" ${s.apiKey ? '' : 'disabled'}>✨ Polish</button>${S.polishPrev[key] != null ? `<button class="btn ghost sm" data-act="unpolish" data-k="${key}">↶ Undo polish</button>` : ''}`;
+        const polishBtns = (key, lab) => `<button class="btn ghost sm" data-act="bullet" data-k="${key}" title="Start the line with - so it prints as a bullet point">• Bullet</button><button class="btn ghost sm" data-act="polish" data-k="${key}" data-l="${esc(lab)}" ${s.apiKey ? '' : 'disabled'}>✨ Polish</button>${S.polishPrev[key] != null ? `<button class="btn ghost sm" data-act="unpolish" data-k="${key}">↶ Undo polish</button>` : ''}`;
         if (units.length > 1) {
           const split = RC.isSplit(j, k);
           const sys = kind === 'iccpUnits' ? 'ICCP' : 'MGPS';
           const toggle = `<label class="f" style="display:flex;gap:8px;align-items:center;margin:4px 0 6px"><input type="checkbox" data-act-change="splittext" data-k="${k}" ${split ? 'checked' : ''} style="width:auto"><span style="margin:0;font-weight:normal;color:var(--text)">Separate box for each ${sys} unit</span></label>`;
-          if (!split) return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}<p class="muted" style="margin:0 0 4px">One box for all ${units.length} ${sys} units${/^findings/.test(k) ? ` (printed under one "${sys}" heading)` : ''}.</p>${inp('text.' + k, { area: true })}${chips(k)}<div class="btns">${polishBtns(k, label)}</div></div>`;
+          if (!split) return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}<p class="muted" style="margin:0 0 4px">One box for all ${units.length} ${sys} units${/^findings/.test(k) ? ` (printed under one "${sys}" heading)` : ''}.</p>${inp('text.' + k, { area: true, ph: PH(k) })}${chips(k)}<div class="btns">${polishBtns(k, label)}</div></div>`;
           return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}` +
-            units.map((u, ui) => { const key = ui ? `${k}@${ui}` : k; return `<div style="border-left:3px solid var(--blue);padding-left:10px;margin:10px 0"><b style="color:var(--navy);font-size:13px">${esc(u.title || 'UNIT ' + (ui + 1))}</b>${inp('text.' + key, { area: true })}${chips(key)}<div class="btns" style="margin-top:4px">${polishBtns(key, label + ' – ' + (u.title || 'unit ' + (ui + 1)))}</div></div>`; }).join('') + '</div>';
+            units.map((u, ui) => { const key = ui ? `${k}@${ui}` : k; return `<div style="border-left:3px solid var(--blue);padding-left:10px;margin:10px 0"><b style="color:var(--navy);font-size:13px">${esc(u.title || 'UNIT ' + (ui + 1))}</b>${inp('text.' + key, { area: true, ph: PH(k) })}${chips(key)}<div class="btns" style="margin-top:4px">${polishBtns(key, label + ' – ' + (u.title || 'unit ' + (ui + 1)))}</div></div>`; }).join('') + '</div>';
         }
         return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}
-        ${inp('text.' + k, { area: true })}${chips(k)}
+        ${inp('text.' + k, { area: true, ph: PH(k) })}${chips(k)}
         <div class="btns">${polishBtns(k, label)}
         ${k === 'recommendations' ? `<select data-act-change="weeks" style="width:auto;padding:5px">${[2, 3, 4].map((w) => `<option ${+(s.recWeeks || 4) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><span class="muted">weeks</span>${D.STANDARD_RECS(+(s.recWeeks || 4)).map((r, i) => `<button class="chip" data-act="stdrec" data-i="${i}">+ ${esc(['ICCP off after undocking', 'MGPS in use / out of use', 'Refer to manuals'][i])}</button>`).join('')}` : ''}</div></div>`;
       }).join('');
@@ -288,7 +293,8 @@
       ${S.job.include.mgps && !RC.mgpsGiven(S.job) ? '<div class="warn">No MGPS system description given, so MGPS is left out of the report. Fill in the MGPS unit details on the Systems page to include it.</div>' : ''}
       <div class="secpick">${secs.map((x) => `<label class="tick"><input type="checkbox" data-omit="${esc(x.key)}" ${RC.sectionOn(S.job, x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</div></details>
       <div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically. Tap one to go to it.</p>
-      ${w.length ? w.map((x) => x.go ? `<button type="button" class="warn go ${x.level}" data-go="${esc(JSON.stringify(x.go))}"><span><b>${esc(x.where)}:</b> ${esc(x.msg)}</span><span class="goarrow" aria-hidden="true">›</span></button>` : `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`).join('') : '<div class="warn info">No problems found.</div>'}</div>
+      ${w.length ? w.map((x) => (x.go ? `<button type="button" class="warn go ${x.level}" data-go="${esc(JSON.stringify(x.go))}"><span><b>${esc(x.where)}:</b> ${esc(x.msg)}</span><span class="goarrow" aria-hidden="true">›</span></button>` : `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`) +
+        (x.act ? `<div class="warnact"><button type="button" class="btn sm" data-act="${esc(x.act.name)}">${esc(x.act.label)}</button></div>` : '')).join('') : '<div class="warn info">No problems found.</div>'}</div>
       <div class="card"><h2>Report</h2>
       <p>Look through the pages first, then create the Word report to share or save.</p>
       <div class="btns"><button class="btn blue wide" data-pv="open">Preview the report</button></div>

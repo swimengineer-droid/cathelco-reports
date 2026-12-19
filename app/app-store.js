@@ -140,17 +140,29 @@ House style: British English; formal, concise, factual; first person singular wh
 Never invent facts, readings, serial numbers or recommendations that are not in the notes. Keep every fact, number and condition from the notes.
 Formatting convention (keep it): one item per line; lines starting "- " are bullets; lines starting "## " are sub-headings; lines starting "Note: " are callouts; other lines are paragraphs. No markdown other than this.`;
 
+  const BUL = /^\s*[-•*▪–]\s+/;
+  const isBulleted = (t) => String(t || '').split(/\r?\n/).filter((l) => BUL.test(l)).length >= 1;
+  /** Safety net: if the notes were bullets, the polished text comes back as "- " lines whatever Claude returned. */
+  function keepBullets(before, after) {
+    let lines = after.split(/\r?\n/).map((l) => l.replace(/^\s*[•*▪–]\s+/, '- '));
+    if (!isBulleted(before) || lines.some((l) => /^- /.test(l))) return lines.join('\n');
+    const nIn = String(before).split(/\r?\n/).filter((l) => BUL.test(l)).length;
+    let parts = lines.map((l) => l.trim()).filter(Boolean);
+    if (parts.length < nIn) parts = parts.join(' ').split(/(?<=[.;])\s+(?=[A-Z0-9“"(])/).filter(Boolean); // one sentence per point
+    return parts.map((l) => (/^(##|Note:)/i.test(l) ? l : '- ' + l)).join('\n');
+  }
   async function polish(sectionLabel, text, context) {
     const out = await claude({
       system: HOUSE_STYLE,
       maxTokens: 1500,
       content: `Report type: ${context.type}. Vessel: ${context.vessel}. Section: "${sectionLabel}".
-Rewrite the engineer's notes below into finished report text for this section, in the house style. Return only the section text.
+Rewrite the engineer's notes below into finished report text for this section, in the house style. Return only the section text.${isBulleted(text) ? `
+The notes are a bullet list: keep it a bullet list. Every point must stay on its own line starting with "- " (hyphen and space), in the same order, one point per line. Do not merge points into a paragraph and do not use any other bullet character.` : ''}
 
 NOTES:
 ${text}`,
     });
-    return out.trim().replace(/^```[a-z]*\n?|```$/g, '').trim();
+    return keepBullets(text, out.trim().replace(/^```[a-z]*\n?|```$/g, '').trim());
   }
 
   async function polishCaption(title, caption) {

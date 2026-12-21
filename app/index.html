@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- The page may only load its own files and talk to the Claude API. Military mode adds a stricter policy that blocks even that. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self'; connect-src 'self' https://api.anthropic.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- The page may only load its own files and talk to the AI services saved in Settings (app-ai.js narrows connect-src to those). Military mode adds a stricter policy that blocks even them. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self'; connect-src 'self' https:; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0C2340">
 <title>Cathelco Service Reports</title>
@@ -342,6 +342,13 @@ ul.dots li::before{content:'';position:absolute;left:7px;top:9px;width:6px;heigh
 .cam.snap video{animation:snap .25s}
 @keyframes snap{from{opacity:.15}to{opacity:1}}
 
+/* AI services */
+.aisvc{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border:1.5px solid var(--rule);border-radius:10px;padding:10px 12px;margin:0 0 10px}
+.aisvc.on{border-color:var(--hull);background:#F4F7FB}
+.aisvc .tick{flex:1 1 200px;min-width:0}.aisvc b{display:block;font:600 18px/1.2 var(--cond);color:var(--hull)}.aisvc small{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.aiform{border-top:1px solid var(--rule2);margin-top:14px;padding-top:4px}
+.aimodels{max-height:230px;overflow:auto}.chip.on{background:var(--hull);color:#fff;border-color:var(--hull)}
+
 /* Sections in the report */
 .secpick{display:grid;gap:2px 16px}
 @media (min-width:640px){.secpick{grid-template-columns:1fr 1fr}}
@@ -414,8 +421,10 @@ ul.dots li::before{content:'';position:absolute;left:7px;top:9px;width:6px;heigh
 <script src="print-view.js"></script>
 <script src="app-data.js"></script>
 <script src="app-store.js"></script>
+<script src="app-ai.js"></script>
 <script src="app.js"></script>
 <script src="app-military.js"></script>
+<script src="app-aiset.js"></script>
 <script src="app-steps.js"></script>
 <script src="app-events.js"></script>
 <script src="app-sysread.js"></script>

@@ -128,7 +128,7 @@ Return JSON only: {"readings":[{"box":"<id>","value":"<as displayed>","photo":<p
 Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a · mgpsAnodes: set, disp, meas · manual: v, a, ref1, ref2….`;
     const out = await AppStore.claude({ system, content, maxTokens: 4000 });
     const s = out.indexOf('{'), e = out.lastIndexOf('}');
-    if (s < 0) throw new Error('Claude did not return any readings.');
+    if (s < 0) throw new Error('⁣AI⁣ did not return any readings.');
     const r = JSON.parse(out.slice(s, e + 1));
     const byId = Object.fromEntries(SL.map((x) => [x.id, x]));
     const seen = new Set();
@@ -185,13 +185,13 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
     const nVid = TR.newFiles.filter((f) => /^video\//.test(f.type)).length;
     let h = `<section class="card readcard"><h2>Fill in readings from photos</h2>`;
     if (!TR.items) {
-      h += `<p>Claude reads the meters and the panel display in your photos or a video and fills in the ${esc(unitName(t))} test boxes. You check each reading before it is added.</p>
+      h += `<p>⁣AI⁣ reads the meters and the panel display in your photos or a video and fills in the ${esc(unitName(t))} test boxes. You check each reading before it is added.</p>
         <div class="btns">${saved.length ? `<button class="btn blue" data-tr="saved" ${s.apiKey ? '' : 'disabled'}>Read my ${saved.length} test photo${saved.length > 1 ? 's' : ''}</button>` : ''}
         <button class="btn ghost" data-tr="cam">Take photos</button><button class="btn ghost" data-tr="pick">Add photos or a video</button></div>
         ${nNew ? `<p class="muted">${nNew} file${nNew > 1 ? 's' : ''} ready to read${nVid ? ` (${nVid} video, read as still frames)` : ''}. They are only read for the readings – nothing is added to the report.</p>
           <div class="btns"><button class="btn blue" data-tr="new" ${s.apiKey ? '' : 'disabled'}>Read ${nNew} new file${nNew > 1 ? 's' : ''}${saved.length ? ` and my ${saved.length} saved photos` : ''}</button><button class="btn ghost" data-tr="clear">Clear</button></div>` : ''}
         ${TR.err ? `<div class="warn error">${esc(TR.err)}</div>` : ''}
-        ${s.apiKey ? '' : '<p class="muted">Reading needs a Claude API key (Settings) and signal.</p>'}`;
+        ${s.apiKey ? '' : '<p class="muted">Reading needs an AI service (Settings) and signal.</p>'}`;
     } else {
       const n = TR.items.length + TR.extra.length;
       h += n ? `<p>${n} reading${n > 1 ? 's' : ''} found. Untick any that are wrong, or correct the value, then add them. Boxes that already have a value are unticked.</p>` : '<p>No readings could be placed in this unit\'s boxes.</p>';
@@ -223,7 +223,7 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
     if (a === 'saved' || a === 'new') {
       try {
         if (a === 'saved') TR.newFiles = [];
-        await A.busy(TR.newFiles.some((f) => /^video\//.test(f.type)) ? 'Taking frames from the video and reading them…' : 'Claude is reading the photos…', () => read(t, true));
+        await A.busy(TR.newFiles.some((f) => /^video\//.test(f.type)) ? 'Taking frames from the video and reading them…' : '⁣AI⁣ is reading the photos…', () => read(t, true));
         // previews for new photos in the results
         for (const x of [...(TR.items || []), ...TR.extra]) if (x.photo && !x.photo.savedId && !x.photo.url) x.photo.url = URL.createObjectURL(x.photo.blob);
       } catch (err) { reset(); TR.key = S.job.id + t.id; TR.err = 'Could not read the photos: ' + err.message; }

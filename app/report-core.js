@@ -585,7 +585,7 @@
       const tabName = !g.tab ? '' : /^mgps/.test(g.tab) ? (((job.mgpsUnits || [])[+g.tab.split(':')[1]] || {}).title || 'MGPS')
         : (((job.iccpUnits || [])[+g.tab.split(':')[1]] || {}).title || 'ICCP UNIT ' + (+g.tab.split(':')[1] + 1));
       const where = { job: 'Job details', systems: 'Systems', tests: 'Tests', signoff: 'On-board report', text: 'Text', photos: 'Photos' }[g.step] + ((job.iccpUnits || []).length > 1 || /^mgps/.test(g.tab || '') ? (tabName ? ` (${tabName})` : '') : '');
-      const n = paths.length, what = job.military ? 'copied field(s)' : g.step === 'tests' ? 'reading(s) filled in from photos' : 'field(s) copied or read by Claude';
+      const n = paths.length, what = job.military ? 'copied field(s)' : g.step === 'tests' ? 'reading(s) filled in from photos' : 'field(s) copied or read by ⁣AI⁣';
       out.push({ level: 'warn', where, msg: `${n} ${what} not confirmed yet (marked "check me"). Tap › to go through them one by one.`,
         go: { ...g, sel: '.chk.need, ' + g.sel, checks: true }, act: { name: 'confirmsome', label: `✓ Mark these ${n} as checked`, paths } });
     }

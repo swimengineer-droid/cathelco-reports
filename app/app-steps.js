@@ -224,9 +224,9 @@
     return `<div class="card"><h2>Onboard Service Report (sign-off sheet)</h2>
       ${th ? `<img class="cover-photo" src="${th}">` : '<p class="muted">Photograph the signed sheet flat, filling the frame.</p>'}
       <div class="btns"><button class="btn" data-act="cam" data-sec="signoff">📷 Photograph sheet</button><button class="btn ghost" data-act="gal" data-sec="signoff">🖼 Choose</button>
-      <button class="btn blue" data-act="readsignoff" ${so.photoId && s.apiKey ? '' : 'disabled'}>✨ Read with Claude</button></div>
-      <p class="muted">${s.apiKey ? 'Needs signal. Check every field afterwards.' : 'Add a Claude API key in Settings to read the sheet automatically; otherwise type the fields below.'}</p>
-      ${so.uncertain && so.uncertain.length ? `<div class="warn warn">Claude was unsure of: <b>${esc([].concat(so.uncertain).join(', '))}</b></div>` : ''}</div>
+      <button class="btn blue" data-act="readsignoff" ${so.photoId && s.apiKey ? '' : 'disabled'}>✨ Read with ⁣AI⁣</button></div>
+      <p class="muted">${s.apiKey ? 'Needs signal. Check every field afterwards.' : 'Add an AI service in Settings to read the sheet automatically; otherwise type the fields below.'}</p>
+      ${so.uncertain && so.uncertain.length ? `<div class="warn warn">⁣AI⁣ was unsure of: <b>${esc([].concat(so.uncertain).join(', '))}</b></div>` : ''}</div>
       <div class="card"><h2>Sheet fields</h2>${D.SIGNOFF_FIELDS.map(([k, l, area]) => inp('signoff.' + k, { label: l, area })).join('')}
       <button class="btn" data-act="proposesignoff">Use these in the report…</button><div id="proposals">${proposalsHtml()}</div></div>`;
   }

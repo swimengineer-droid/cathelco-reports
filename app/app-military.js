@@ -33,7 +33,7 @@
   // ---------- wording ----------
   const strip = () => `<div class="milstrip" role="note"><b>Military mode</b><span>AI is off. This report is stored only on this device.</span><button type="button" data-mil="info">What this means</button></div>`;
   const details = () => `<ul class="ticks">
-      <li><b>AI is switched off.</b> Nothing in this report is read, sorted or reworded by Claude, and the buttons for it are gone.</li>
+      <li><b>AI is switched off.</b> Nothing in this report is read, sorted or reworded by any AI service, and the buttons for it are gone.</li>
       <li><b>The app sends nothing.</b> While the report is open the browser blocks every outgoing connection the app could make. It works the same in flight mode.</li>
       <li><b>Stored only in this app, on this device.</b> The readings, notes, photos and on-board report are not uploaded, not added to your vessel records and not included in backups.</li>
       <li><b>Photos stay out of the gallery.</b> The camera button opens a camera inside the app, so gallery backup never sees them.</li>
@@ -56,7 +56,7 @@
   function turnOn() {
     if (!S.job || on()) return;
     const used = S.job.aiUsed;
-    if (!confirm('Turn on military mode for this report?\n\nAI is switched off, nothing is sent from the phone, and it stays on for this report.' + (used ? '\n\nNote: Claude has already been used in this report. Details sent before now can’t be taken back.' : ''))) { A.render(); return; }
+    if (!confirm('Turn on military mode for this report?\n\nAI is switched off, nothing is sent from the phone, and it stays on for this report.' + (used ? '\n\nNote: AI has already been used in this report. Details sent before now can’t be taken back.' : ''))) { A.render(); return; }
     S.job.military = true; S.signoffProposals = null; S.polishPrev = {};
     A.save(); A.render(); window.scrollTo(0, 0);
     A.toast('Military mode is on');

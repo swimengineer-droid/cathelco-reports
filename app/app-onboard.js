@@ -61,7 +61,7 @@ uncertain (array of the fields you could not read with confidence).` });
       content,
     });
     const s = out.indexOf('{'), e = out.lastIndexOf('}');
-    if (s < 0) throw new Error('Claude did not return the report details.');
+    if (s < 0) throw new Error('⁣AI⁣ did not return the report details.');
     const r = JSON.parse(out.slice(s, e + 1));
     const so = S.job.signoff;
     for (const [k] of D.SIGNOFF_FIELDS) if (r[k] != null && String(r[k]).trim()) so[k] = String(r[k]).trim();
@@ -119,13 +119,13 @@ uncertain (array of the fields you could not read with confidence).` });
     return `<section class="card lead-card">
       <h2>${after ? 'Start with the on-board report' : 'On-board service report'}</h2>
       <p>${m ? 'Photograph each page of the signed on-board service report, or attach the PDF, to keep it with this report. Tap a page to see it full size while you type the details below.'
-        : after ? 'Photograph each page of the signed on-board service report, or upload it as a PDF. Claude reads it and fills in the vessel, dates, references, work done and comments for you to check.'
-        : 'Photograph the signed sheet at the end of the visit, or upload it as a PDF. Claude reads it and offers the details for the report.'}</p>
+        : after ? 'Photograph each page of the signed on-board service report, or upload it as a PDF. ⁣AI⁣ reads it and fills in the vessel, dates, references, work done and comments for you to check.'
+        : 'Photograph the signed sheet at the end of the visit, or upload it as a PDF. ⁣AI⁣ reads it and offers the details for the report.'}</p>
       ${P.length ? `<div class="pages">${P.map(th).join('')}</div>` : ''}
       <div class="btns"><button class="btn" data-ob="cam">Photograph a page</button><button class="btn ghost" data-ob="file">Upload photos or PDF</button></div>
       ${P.length && !m ? `<div class="btns"><button class="btn blue wide" data-ob="read" ${s.apiKey ? '' : 'disabled'}>${so.readAt ? 'Read again' : `Read ${P.length > 1 ? `all ${P.length} pages` : 'the report'}`}</button></div>` : ''}
-      ${s.apiKey || m ? '' : '<p class="muted">Reading needs a Claude API key (Settings) and signal. Without it, type the details below.</p>'}
-      ${!m && so.uncertain && so.uncertain.length ? `<div class="warn warn">Check these – Claude was unsure of: <b>${esc([].concat(so.uncertain).map((k) => ((D.SIGNOFF_FIELDS.find((f) => f[0] === k) || [])[1] || k)).join(', '))}</b></div>` : ''}
+      ${s.apiKey || m ? '' : '<p class="muted">Reading needs an AI service (Settings) and signal. Without it, type the details below.</p>'}
+      ${!m && so.uncertain && so.uncertain.length ? `<div class="warn warn">Check these – ⁣AI⁣ was unsure of: <b>${esc([].concat(so.uncertain).map((k) => ((D.SIGNOFF_FIELDS.find((f) => f[0] === k) || [])[1] || k)).join(', '))}</b></div>` : ''}
       <div id="proposals">${proposalsHtml()}</div></section>
       <details class="card" ${so.readAt || !after || m ? 'open' : ''}><summary><h2>Details from the sheet</h2></summary>
       ${D.SIGNOFF_FIELDS.map(([k, l, area]) => A.inp('signoff.' + k, { label: l, area })).join('')}
@@ -148,7 +148,7 @@ uncertain (array of the fields you could not read with confidence).` });
       A.save(); A.render(); return;
     }
     if (a === 'read') {
-      try { await A.busy('Claude is reading the on-board report…', readAll); A.save(); }
+      try { await A.busy('⁣AI⁣ is reading the on-board report…', readAll); A.save(); }
       catch (err) { A.toast('Could not read the report: ' + err.message, 6000); }
       A.render();
       const pr = document.getElementById('proposals'); if (pr) pr.scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -109,29 +109,21 @@
   }
 
   // ---------- Claude API ----------
+  /** Saved settings, with the AI service in use filled in as apiKey / model. */
   function settings() {
-    try { return JSON.parse(localStorage.getItem('cr-settings') || '{}'); } catch (e) { return {}; }
+    let s; try { s = JSON.parse(localStorage.getItem('cr-settings') || '{}'); } catch (e) { s = {}; }
+    const a = g.AI && g.AI.current();
+    if (g.AI) { s.apiKey = a ? a.key || (a.kind === 'other' ? 'none' : '') : ''; s.model = a ? a.model : ''; }
+    return s;
   }
   async function claude({ system, content, maxTokens = 2000 }) {
     const M = g.Military, job = g.__app && g.__app.S.job;
     if ((job && job.military) || (M && M.isLocked())) throw new Error('AI is off in military mode.');
     if (job) job.aiUsed = true;
-    const s = settings();
-    if (!s.apiKey) throw new Error('No Claude API key set (Settings).');
+    const a = g.AI.current();
+    if (!a) throw new Error('No AI service set up yet (Settings).');
     if (!navigator.onLine) throw new Error('No signal – try again when online.');
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': s.apiKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify({ model: s.model || 'claude-sonnet-5-5', max_tokens: maxTokens, system, messages: [{ role: 'user', content }] }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((j.error && j.error.message) || `Claude API error ${r.status}`);
-    return (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+    return g.AI.ask(a, { system, content, maxTokens });
   }
   function extractJSON(text) {
     const s = text.indexOf('{'), e = text.lastIndexOf('}');

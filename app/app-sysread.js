@@ -20,12 +20,12 @@
     const key = !!A.settings().apiKey;
     const thumbs = R.photos.map((p, i) => `<div style="position:relative"><img src="${p.thumb}" style="width:72px;height:96px;object-fit:cover;border-radius:6px"><button class="btn red sm" data-sr="del" data-i="${i}" style="position:absolute;top:2px;right:2px;padding:2px 6px">✕</button></div>`).join('');
     return `<div class="card"><h2>📷 Read system details from photos</h2>
-      <p class="muted" style="margin-top:0">For one unit, use <b>📷 Read plate</b> on that unit below. Use this card for the hull-equipment schedule on the drawings, or several plates at once (up to 6 photos). Claude reads them and you choose what to fill in. Filled values are marked "check me".</p>
+      <p class="muted" style="margin-top:0">For one unit, use <b>📷 Read plate</b> on that unit below. Use this card for the hull-equipment schedule on the drawings, or several plates at once (up to 6 photos). ⁣AI⁣ reads them and you choose what to fill in. Filled values are marked "check me".</p>
       ${R.photos.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${thumbs}</div>` : ''}
       <div class="btns"><button class="btn" data-sr="cam">📷 Camera</button><button class="btn ghost" data-sr="gal">🖼 Gallery</button>
       <button class="btn blue" data-sr="read" ${R.photos.length && key ? '' : 'disabled'}>✨ Read ${R.photos.length || ''} photo${R.photos.length === 1 ? '' : 's'}</button></div>
-      ${key ? '' : '<p class="muted">Add your Claude API key in Settings to use this.</p>'}
-      ${R.result && R.result.uncertain && R.result.uncertain.length ? `<div class="warn warn">Claude was unsure of: <b>${esc([].concat(R.result.uncertain).join(', '))}</b></div>` : ''}
+      ${key ? '' : '<p class="muted">Add an AI service in Settings to use this.</p>'}
+      ${R.result && R.result.uncertain && R.result.uncertain.length ? `<div class="warn warn">⁣AI⁣ was unsure of: <b>${esc([].concat(R.result.uncertain).join(', '))}</b></div>` : ''}
       ${R.result && R.result.notes ? `<div class="warn info">${esc(R.result.notes)}</div>` : ''}
       ${R.unit ? '' : propsHtml()}</div>`;
   }
@@ -47,7 +47,7 @@
         h = h.replace(`<div class="tbar"><input data-b="${kind}.${ui}.title"`,
           `<div class="tbar"><button class="btn blue sm" data-sr="unitcam" data-k="${kind}" data-u="${ui}" title="Read this unit's rating plate" style="white-space:nowrap">📷 Read plate</button><input data-b="${kind}.${ui}.title"`);
         if (R.unit && R.unit.kind === kind && R.unit.ui === ui) {
-          const box = `<div style="border:2px solid var(--blue);border-radius:10px;padding:8px 10px;margin:6px 0 10px">${R.result && R.result.uncertain && R.result.uncertain.length ? `<div class="warn warn">Claude was unsure of: <b>${esc([].concat(R.result.uncertain).join(', '))}</b></div>` : ''}${propsHtml(true)}</div>`;
+          const box = `<div style="border:2px solid var(--blue);border-radius:10px;padding:8px 10px;margin:6px 0 10px">${R.result && R.result.uncertain && R.result.uncertain.length ? `<div class="warn warn">⁣AI⁣ was unsure of: <b>${esc([].concat(R.result.uncertain).join(', '))}</b></div>` : ''}${propsHtml(true)}</div>`;
           h = h.replace(`<button class="btn ghost sm" data-act="addfield" data-p="${kind}.${ui}.fields">`, box + `<button class="btn ghost sm" data-act="addfield" data-p="${kind}.${ui}.fields">`);
         }
       });
@@ -119,7 +119,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
       (hint ? 'Fill "hullEquipment" / "mgpsAnodes" only if an equipment list, schedule or drawing is visible in the photos; otherwise return them as empty lists (never copy the example rows). ' : '') + ASK });
     const text = await AppStore.claude({ system: SYSTEM, content, maxTokens: 2500 });
     const s = text.indexOf('{'), e = text.lastIndexOf('}');
-    if (s < 0) throw new Error('Claude did not return any details.');
+    if (s < 0) throw new Error('⁣AI⁣ did not return any details.');
     const r = JSON.parse(text.slice(s, e + 1));
     const ALL = [...new Set([...ICCP_KEYS, ...MGPS_KEYS])];
     r.iccpUnits = (r.iccpUnits || []).map((u) => normUnit(u, ALL));
@@ -261,7 +261,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
   async function readUnit(files) {
     const { kind, ui } = R.unit;
     R.photos = [];
-    await A.busy('Claude is reading the plate…', async () => {
+    await A.busy('⁣AI⁣ is reading the plate…', async () => {
       for (const f of files.slice(0, 3)) {
         const p = await AppStore.processPhoto(f, 0, 2000);
         R.photos.push({ thumb: p.thumb, b64: await AppStore.blobToBase64(p.blob) });
@@ -293,7 +293,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     e.preventDefault();
     const a = b.dataset.sr;
     if (a === 'unitcam') {
-      if (!A.settings().apiKey) { A.toast('Add your Claude API key in Settings first.'); return; }
+      if (!A.settings().apiKey) { A.toast('Add an AI service in Settings first.'); return; }
       R.unit = { kind: b.dataset.k, ui: +b.dataset.u, pending: true }; R.props = null; R.result = null;
       input.value = ''; input.removeAttribute('capture'); input.click(); return;
     }
@@ -302,7 +302,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     if (a === 'clear') { R.props = null; R.result = null; R.unit = null; A.render(); return; }
     if (a === 'read') {
       R.unit = null;
-      await A.busy('Claude is reading the photos…', async () => { R.result = await read(); R.targets = { iccpUnits: autoTargets('iccpUnits', R.result.iccpUnits), mgpsUnits: autoTargets('mgpsUnits', R.result.mgpsUnits) }; R.props = buildProps(R.result); });
+      await A.busy('⁣AI⁣ is reading the photos…', async () => { R.result = await read(); R.targets = { iccpUnits: autoTargets('iccpUnits', R.result.iccpUnits), mgpsUnits: autoTargets('mgpsUnits', R.result.mgpsUnits) }; R.props = buildProps(R.result); });
       A.render(); return;
     }
     if (a === 'apply') {

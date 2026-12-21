@@ -419,7 +419,7 @@
     fillanodes() { fillAnodes(ST.curTests()); save(); render(); },
     async readsignoff() {
       const rec = await Store.get('photos', S.job.signoff.photoId);
-      await busy('Reading the sign-off sheet with Claude…', async () => {
+      await busy('Reading the sign-off sheet with ⁣AI⁣…', async () => {
         const r = await AppStore.readSignoff(rec.blob);
         for (const [k] of D.SIGNOFF_FIELDS) if (r[k] != null && String(r[k]).trim()) S.job.signoff[k] = String(r[k]).trim();
         S.job.signoff.uncertain = r.uncertain || [];
@@ -514,7 +514,6 @@
       if (r.installing || r.waiting) toast('Downloading the new version – the app will reload by itself.');
       else toast(`You have the latest version (${window.APP_VERSION}).`);
     },
-    async testkey() { await busy('Testing…', async () => { const r = await AppStore.claude({ content: 'Reply with the single word OK.', maxTokens: 10 }); toast('Claude replied: ' + r.trim()); }); },
     async export() {
       await busy('Exporting…', async () => {
         // military reports, their photos and any record of the same vessel never leave the phone
@@ -624,7 +623,7 @@
 
   (async () => {
     await A.refreshHome();
-    try { if (sessionStorage.getItem('cr-view') === 'settings') { S.view = 'settings'; render(); storageInfo(); } sessionStorage.removeItem('cr-view'); if (S.view === 'settings') { sweepPhotos().catch(() => {}); return; } } catch (e) { /* ignore */ }
+    try { if (sessionStorage.getItem('cr-view') === 'settings') { S.view = 'settings'; render(); storageInfo(); window.AISettings.resume(); } sessionStorage.removeItem('cr-view'); if (S.view === 'settings') { sweepPhotos().catch(() => {}); return; } } catch (e) { /* ignore */ }
     try {
       const last = JSON.parse(localStorage.getItem('cr-last') || 'null');
       sweepPhotos().catch((e) => console.error(e));

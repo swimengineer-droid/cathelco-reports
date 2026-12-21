@@ -9,8 +9,8 @@
 
   const S = { view: 'home', job: null, step: 'job', thumbs: {}, pending: null, lastDocx: null, polishPrev: {}, signoffProposals: null };
   const settings = () => AppStore.settings();
-  const saveSettings = (s) => localStorage.setItem('cr-settings', JSON.stringify(s));
-  if (!settings().engineer) saveSettings({ engineer: 'Sam Weatherall', model: 'claude-sonnet-5-5', recWeeks: 4, ...settings() });
+  const saveSettings = (s) => { const x = { ...s }; if (x.apis) { delete x.apiKey; delete x.model; } localStorage.setItem('cr-settings', JSON.stringify(x)); };
+  if (!settings().engineer) saveSettings({ engineer: 'Sam Weatherall', recWeeks: 4, ...settings() });
 
   // ---------- path helpers ----------
   function getP(o, p) { return p.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
@@ -21,9 +21,11 @@
   }
 
   // ---------- feedback ----------
+  /** The wording says which service is in use: \u2063AI\u2063 stands for its name. */
+  const aiName = (t) => String(t).replace(/\u2063AI\u2063/g, () => esc(window.AI.name()));
   function toast(msg, ms = 2600) {
     document.querySelectorAll('.toast').forEach((x) => x.remove()); // one message at a time
-    const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+    const t = document.createElement('div'); t.className = 'toast'; t.textContent = aiName(msg); document.body.appendChild(t);
     setTimeout(() => t.remove(), ms);
   }
   // Longer jobs (anything Claude does, building the report) get the little boat; quick ones just a message.
@@ -51,9 +53,10 @@
     if (window.ResizeObserver) new ResizeObserver(set).observe(st); window.addEventListener('resize', set); set();
   })();
   async function busy(msg, fn) {
+    msg = aiName(msg);
     const b = document.createElement('div'); b.className = 'busy';
     let tick;
-    if (/claude|polish|read|sort|building|laying|frames/i.test(msg)) {
+    if (/ is |testing|models|polish|read|sort|building|laying|frames/i.test(msg)) {
       b.classList.add('voyage');
       b.innerHTML = `<div class="bx">${BOAT}<div class="bmsg"></div><div class="bsub"></div></div>`;
       b.querySelector('.bmsg').textContent = msg;
@@ -62,7 +65,7 @@
       next(); tick = setInterval(next, 2600);
     } else b.textContent = msg;
     document.body.appendChild(b);
-    try { return await fn(); } catch (e) { console.error(e); alert(e.message || String(e)); } finally { clearInterval(tick); b.remove(); }
+    try { return await fn(); } catch (e) { console.error(e); alert(aiName(e.message || String(e))); } finally { clearInterval(tick); b.remove(); }
   }
 
   // ---------- saving ----------
@@ -163,7 +166,7 @@
     '⬇': svg('<path d="M12 4v11M8 11.5l4 3.5 4-3.5M5 19.5h14"/>'),
   };
   /** Swap an emoji that starts a button, link or heading for the drawn icon. Text you typed is never touched. */
-  const icons = (h) => h.replace(/(<(?:button|a|h2|b)\b[^>]*>)\s*(📷|🖼|✨|🗑|🔎|📤|⬇)\uFE0F?\s*/gu, (m, tag, e) => tag + ICONS[e]);
+  const icons = (h) => aiName(h).replace(/(<(?:button|a|h2|b)\b[^>]*>)\s*(📷|🖼|✨|🗑|🔎|📤|⬇)\uFE0F?\s*/gu, (m, tag, e) => tag + ICONS[e]);
 
   // ---------- navigation ----------
   const mil = () => !!(S.job && S.job.military);
@@ -271,11 +274,7 @@
     const s = settings();
     return `<div class="card"><h2>Engineer</h2><label class="f"><span>Name on reports</span><input data-s="engineer" value="${esc(s.engineer || '')}"></label>
       <label class="f"><span>Default "leave ICCP off" period (weeks)</span><input data-s="recWeeks" inputmode="numeric" value="${esc(s.recWeeks || 4)}"></label></div>
-      <div class="card"><h2>Claude API (optional)</h2>
-      <p class="muted">Used for reading rating plates, test photos and the on-board report, and for polishing text, when you have signal. What you ask it to read is sent to Anthropic’s Claude service. The key is stored on this phone only. Everything else works without it, and it is never used in military mode.</p>
-      <label class="f"><span>API key</span><input data-s="apiKey" type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-..."></label>
-      <label class="f"><span>Model</span><input data-s="model" value="${esc(s.model || 'claude-sonnet-5-5')}"></label>
-      <button class="btn blue" data-act="testkey">Test connection</button></div>
+      ${window.AISettings.card()}
       <details class="card"><summary><h2>Military mode</h2></summary><p>Turn it on when you start a report, or on the Job page of a report you have open.</p>${window.Military.details()}</details>
       <div class="card"><h2>Backup</h2><p class="muted">Exports your reports, vessel records and photos into one .json file (share it to Drive or your PC). Import restores it. Military reports are never included.</p>
       <div class="btns"><button class="btn" data-act="export">Export backup</button><button class="btn ghost" data-act="import">Import backup</button><button class="btn ghost" data-act="sample">Load Holmes sample job</button></div>

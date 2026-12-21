@@ -87,7 +87,7 @@ For each photo note choose the ONE best report section (by "id" from reportSecti
 Return JSON only: {"items":[{"photos":["<photo id>"],"target":"<section id>","text":"<report text>"}],"skip":[{"photo":"<photo id>","why":"<short reason>"}]}`;
     const out = await AppStore.claude({ system, content: [{ type: 'text', text: JSON.stringify(data, null, 1) }], maxTokens: 3000 });
     const s = out.indexOf('{'), e = out.lastIndexOf('}');
-    if (s < 0) throw new Error('Claude did not return the sorted notes.');
+    if (s < 0) throw new Error('⁣AI⁣ did not return the sorted notes.');
     const r = JSON.parse(out.slice(s, e + 1));
     const ids = new Set(P.map((p) => p.id)), tids = new Set(T.map((t) => t.id));
     const items = (r.items || []).map((x) => ({ photos: [].concat(x.photos || x.photo || []).filter((id) => ids.has(id)), target: tids.has(x.target) ? x.target : null, text: String(x.text || '').trim(), on: true }))
@@ -138,10 +138,10 @@ Return JSON only: {"items":[{"photos":["<photo id>"],"target":"<section id>","te
       h += `<p style="margin-top:0">${P.length} photo note${P.length > 1 ? 's are' : ' is'} not in the report yet – the Photograph Index only shows photo titles. Sort them into the report sections:</p>
         <ul class="muted" style="margin:0 0 8px 18px;padding:0">${P.slice(0, 6).map((p) => `<li><b>${esc(p.title || secLabel(j, p.section))}</b> – ${esc(String(p.caption).trim().slice(0, 70))}${String(p.caption).trim().length > 70 ? '…' : ''}</li>`).join('')}${P.length > 6 ? `<li>…and ${P.length - 6} more</li>` : ''}</ul>
         ${PN.err ? `<div class="warn">${esc(PN.err)}</div>` : ''}
-        <div class="btns">${A.mil() ? '<button class="btn blue" data-pn="raw">Sort into report</button>' : `<button class="btn blue" data-pn="claude" ${s.apiKey ? '' : 'disabled'}>✨ Sort into report (Claude)</button>
+        <div class="btns">${A.mil() ? '<button class="btn blue" data-pn="raw">Sort into report</button>' : `<button class="btn blue" data-pn="claude" ${s.apiKey ? '' : 'disabled'}>✨ Sort into report (⁣AI⁣)</button>
         <button class="btn ghost" data-pn="raw">Add as written</button>`}
         <button class="btn ghost" data-pn="dismiss">Leave out</button></div>
-        ${s.apiKey || A.mil() ? '' : '<p class="muted">Add your Claude API key in Settings to have the notes reworded and sorted. "Add as written" works offline.</p>'}`;
+        ${s.apiKey || A.mil() ? '' : '<p class="muted">Add an AI service in Settings to have the notes reworded and sorted. "Add as written" works offline.</p>'}`;
     } else {
       h += `<p style="margin-top:0">Check each note and where it goes, then press <b>Add ticked notes</b>. Notes are added under any text already in that section.</p>`;
       PN.items.forEach((x, i) => {
@@ -166,7 +166,7 @@ Return JSON only: {"items":[{"photos":["<photo id>"],"target":"<section id>","te
     if (!b || !S.job) return;
     const a = b.dataset.pn;
     if (a === 'claude') {
-      try { await A.busy('Claude is sorting the photo notes…', sortWithClaude); }
+      try { await A.busy('⁣AI⁣ is sorting the photo notes…', sortWithClaude); }
       catch (err) { PN.items = null; PN.err = 'Could not sort the notes: ' + err.message + ' – you can use "Add as written" instead.'; }
       A.render(); return;
     }

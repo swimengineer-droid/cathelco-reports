@@ -482,13 +482,18 @@
         const images = await gatherImages();
         const bytes = DocxReport.build(S.job, images);
         const name = DocxReport.fileName(S.job) + '.docx';
+        S.lastPdf = null;
         S.lastDocx = { name, blob: new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
+        // made now, not on Share: Android only opens the share list straight after a tap
+        try { S.lastPdf = { name: DocxReport.fileName(S.job) + '.pdf', blob: await ReportPreview.pdf(DocxReport.fileName(S.job), (S.job.cover || {}).engineer) }; } catch (e) { console.warn('PDF not made', e); }
         if ($('#updVessel') && $('#updVessel').checked) await saveVesselRecord();
         S.job.status = 'generated'; S.job.madeAt = new Date().toISOString(); await saveNow();
       });
       const o = $('#genOut'); if (o) { o.innerHTML = A.icons(ST.genOutHtml()); o.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     },
-    sharedocx() { if (A.mil()) return; shareBlob(S.lastDocx.blob, S.lastDocx.name); },
+    async sharedocx() { if (A.mil()) return; if (!(await shareBlob(S.lastDocx.blob, S.lastDocx.name))) savedSheet(S.lastDocx.name, true); },
+    async sharepdf() { if (A.mil() || !S.lastPdf) return; if (!(await shareBlob(S.lastPdf.blob, S.lastPdf.name))) savedSheet(S.lastPdf.name, false); },
+    downloadpdf() { if (S.lastPdf) download(S.lastPdf.blob, S.lastPdf.name); },
     downloaddocx() { download(S.lastDocx.blob, S.lastDocx.name); },
     async print() {
       await busy('Preparing print view…', async () => {
@@ -577,9 +582,17 @@
   async function shareBlob(blob, name) {
     const file = new File([blob], name, { type: blob.type });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      try { await navigator.share({ files: [file], title: name.replace(/\.(docx|pdf)$/, '') }); return true; } catch (e) { if (e.name === 'AbortError') return true; }
     }
     download(blob, name);
+    return false; // saved instead
+  }
+  /** Android won't let a web app hand over a Word file, so say where it went and how to attach it. */
+  function savedSheet(name, word) {
+    const d = document.createElement('div'); d.className = 'sheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Attach the file');
+    d.innerHTML = `<div class="sheet-in"><h2>${word ? 'Word report saved' : 'PDF saved'}</h2><p>${word ? 'Your phone doesn’t let this app attach Word files to an email, so it has been saved instead.' : 'This browser can’t share files, so it has been saved instead.'}</p><p><b>${A.esc(name)}</b> is in your Downloads folder.</p><p>To send it, start an email in Outlook, tap the paperclip, choose files and pick it from Downloads.</p>${word && S.lastPdf ? '<p>The PDF can be attached straight from here.</p>' : ''}<div class="btns">${word && S.lastPdf ? '<button type="button" class="btn blue" data-act="sharepdf">Share the PDF instead</button>' : ''}<button type="button" class="btn ghost" data-close>Close</button></div></div>`;
+    d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.act === 'sharepdf') ACT.sharepdf(); if (b || e.target === d) d.remove(); });
+    document.body.appendChild(d); d.querySelector('[data-close]').focus();
   }
   window.__shareBlob = shareBlob;
   async function importBackup(file) {

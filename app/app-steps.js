@@ -302,18 +302,19 @@
       ${w.length ? w.map((x) => (x.go ? `<button type="button" class="warn go ${x.level}" data-go="${esc(JSON.stringify(x.go))}"><span><b>${esc(x.where)}:</b> ${esc(x.msg)}</span><span class="goarrow" aria-hidden="true">›</span></button>` : `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`) +
         (x.act ? `<div class="warnact"><button type="button" class="btn sm" data-act="${esc(x.act.name)}" ${x.act.paths ? `data-paths="${esc(JSON.stringify(x.act.paths))}"` : ''}>${esc(x.act.label)}</button></div>` : '')).join('') : '<div class="warn info">No problems found.</div>'}</div>
       <div class="card"><h2>Report</h2>
-      <p>Look through the pages first, then create the Word report to share or save.</p>
+      <p>Look through the pages first, then create the report. You get a Word file and a PDF.</p>
       <div class="btns"><button class="btn blue wide" data-pv="open">Preview the report</button></div>
-      <div class="btns"><button class="btn" data-act="gendocx">Create Word report</button><button class="btn ghost" data-act="print">Save as PDF</button></div>
+      <div class="btns"><button class="btn" data-act="gendocx">Create report</button><button class="btn ghost" data-act="print">Print</button></div>
       ${A.mil() ? '' : '<label class="tick" style="margin:6px 0"><input type="checkbox" id="updVessel" checked> Update the vessel record with this job\'s system details</label>'}
       <div id="genOut"></div>
-      <p class="muted">${n.error ? `${n.error} error(s) above – you can still create the report, but check them first. ` : ''}Save as PDF opens the phone's print screen: choose "Save as PDF"${A.mil() ? ' and a folder on this device, not a printer or Drive' : ''}. The Word file is the master copy.</p></div>
+      <p class="muted">${n.error ? `${n.error} error(s) above – you can still create the report, but check them first. ` : ''}The Word file is the master copy.</p></div>
       ${A.mil() ? `<div class="card"><h2>When you have finished with this report</h2><p>Once the Word file has been handed over, you can remove the report, its photos and the on-board report from this app. Files you saved are not touched.</p><button class="btn red" data-act="deljob" data-id="${esc(S.job.id)}">Delete this report from the phone</button></div>` : ''}`;
   }
   function genOutHtml() {
     if (!S.lastDocx) return '';
-    return `<div class="warn info"><b>${esc(S.lastDocx.name)}</b> (${Math.round(S.lastDocx.blob.size / 1024)} KB)</div>
-      <div class="btns">${A.mil() ? '' : '<button class="btn blue" data-act="sharedocx">📤 Share</button>'}<button class="btn ${A.mil() ? 'blue' : 'ghost'}" data-act="downloaddocx">⬇ Save to phone</button></div>
+    const row = (x, kind, label, tip) => `<div class="warn info outf"><b>${label}</b> (${Math.round(x.blob.size / 1024)} KB)<br><span class="muted">${esc(x.name)}</span>
+      <div class="btns">${A.mil() ? '' : `<button class="btn ${kind === 'pdf' ? 'blue' : 'ghost'}" data-act="share${kind}">📤 ${tip}</button>`}<button class="btn ${A.mil() ? 'blue' : 'ghost'}" data-act="download${kind}">⬇ Save to phone</button></div></div>`;
+    return `${S.lastPdf ? row(S.lastPdf, 'pdf', 'PDF', 'Share or email') : '<div class="warn">The PDF could not be made. Use Print and choose Save as PDF.</div>'}${row(S.lastDocx, 'docx', 'Word', 'Share')}
       ${A.mil() ? '<p class="muted">Saved files go to the phone’s Downloads folder. From there it is an ordinary file, so check it isn’t in a folder that syncs to a cloud.</p>' : ''}`;
   }
 

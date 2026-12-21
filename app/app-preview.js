@@ -68,16 +68,18 @@
     return all.length;
   }
 
-  async function open() {
+  async function open(hidden) {
     close();
+    hidden = hidden === true;
     const html = PrintView.html(S.job, await photoUrls());
     const css = (html.match(/<style>([\s\S]*?)<\/style>/) || [, ''])[1].replace(/@page\s*\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '').split('#print').join('.pvs');
     const o = document.createElement('div');
     o.id = 'pvo';
     o.innerHTML = `<style>${css}</style><div class="pvbar"><b>Preview</b><span class="pvc"></span><button class="btn ghost sm" data-pv="close">Close</button><button class="btn sm" data-pv="make">Create report</button></div>
       <div class="pvscroll"><p class="pvnote">Tap a page to zoom in, tap again to fit. Pages are laid out as in the PDF; in Word a page may break a few lines earlier or later.</p><div class="pvpages"></div></div>`;
+    if (hidden) o.style.cssText = 'right:auto;width:900px;z-index:-1'; // laid out behind the app, to make the PDF
     document.body.appendChild(o);
-    document.body.style.overflow = 'hidden';
+    if (!hidden) document.body.style.overflow = 'hidden';
     const tmp = document.createElement('div'); tmp.innerHTML = html;
     await loaded(tmp);
     const src = tmp.querySelector('.body') || tmp;
@@ -85,6 +87,7 @@
     o.classList.add('measuring'); // page bodies grow to their content while sheets are filled
     const n = paginate(src, pages);
     o.classList.remove('measuring');
+    if (hidden) { await loaded(pages); return [...pages.querySelectorAll('.pvs')]; }
     o.querySelector('.pvc').textContent = `${n} page${n > 1 ? 's' : ''}`;
     const fit = () => { pages.style.zoom = o.dataset.full ? '1' : String(Math.min(1, (o.clientWidth - 20) / PAGE_W)); };
     fit(); window.addEventListener('resize', fit); o._fit = fit;
@@ -107,12 +110,17 @@
     urls.forEach((u) => URL.revokeObjectURL(u)); urls = [];
   }
 
+  /** The report as a PDF file, page for page as in the preview. */
+  async function pdf(title, author) {
+    try { return await PdfFile.build(await open(true), { title, author }); } finally { close(); }
+  }
+
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-pv]'); if (!b) return;
-    if (b.dataset.pv === 'open') { if (!S.job) return; await A.busy('Laying out the pages…', open); }
+    if (b.dataset.pv === 'open') { if (!S.job) return; await A.busy('Laying out the pages…', () => open()); }
     else if (b.dataset.pv === 'close') close();
     else if (b.dataset.pv === 'make') { close(); const g = document.querySelector('[data-act=gendocx]'); if (g) g.click(); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  window.ReportPreview = { open, close, paginate };
+  window.ReportPreview = { open, close, paginate, pdf };
 })();

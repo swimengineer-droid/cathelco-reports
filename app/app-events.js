@@ -76,6 +76,15 @@
       if (/^(INPUT|TEXTAREA)$/.test(el.tagName) && !el.value) el.focus({ preventScroll: true });
     }, 60);
   });
+  main.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-jump]'); if (!b) return;
+    const t = document.getElementById(b.dataset.jump); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  main.addEventListener('input', (e) => {
+    if (e.target.id !== 'findJob') return;
+    const q = e.target.value.trim().toLowerCase();
+    main.querySelectorAll('.job[data-find]').forEach((d) => { d.hidden = !!q && !d.dataset.find.includes(q); });
+  });
   main.addEventListener('change', async (e) => {
     const el = e.target;
     if (el.dataset.omit) {
@@ -148,7 +157,7 @@
   $('#flow').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b && S.view === 'job' && S.job) go(b.dataset.step); });
 
   // ---------- file inputs ----------
-  function pick(sec, camera, unit) { S.pending = sec; S.pendingUnit = +unit || 0; const i = camera ? $('#camInput') : $('#galInput'); i.value = ''; i.click(); }
+  function pick(sec, camera, unit) { S.pending = sec; S.pendingUnit = +unit || 0; if (camera && A.mil()) { window.Military.camera(onFiles, sec !== 'vessel' && sec !== 'signoff'); return; } const i = camera ? $('#camInput') : $('#galInput'); i.value = ''; i.click(); }
   async function onFiles(files) {
     const sec = S.pending; if (!sec || !files.length || !S.job) return;
     await busy(`Saving ${files.length} photo(s)…`, async () => {
@@ -178,6 +187,19 @@
   function anodeNums() { return heRows().filter((r) => !isRef(r[0]) && /anode/i.test(r[0])).flatMap((r) => ST.countFromLabel(r[0])); }
   function refNums() { return heRows().filter((r) => isRef(r[0])).flatMap((r) => ST.countFromLabel(r[0])); }
 
+  function fillChecklist(t, u, onlyEmpty) {
+    const f = (re) => ((u.fields.find((x) => re.test(x[0])) || [])[1] || '');
+    const set = (q, v) => { const i = RC.CHECKLIST.findIndex((c) => c.q === q); if (i >= 0 && v && t.checklist[i] && !(onlyEmpty && String(t.checklist[i].a || '').trim())) t.checklist[i].a = v; };
+    set('System manufacturer', f(/manufacturer/i));
+    set('Serial number', f(/serial/i));
+    const amps = /(\d+)\s*A\b/.exec(f(/output/i)); if (amps) set('System size', amps[1] + ' A');
+    const refMat = (heRows().find((r) => isRef(r[0])) || [])[2]; if (refMat) set('Type of reference cell', refMat);
+  }
+  function fillAnodes(t) {
+    const an = anodeNums(), rf = refNums();
+    if (an.length) { t.backEmf = an.map((n) => ({ n: String(n), emf: '', res: '' })); t.loadShare = an.map((n) => ({ n: 'Anode ' + n, a: '' })); }
+    if (rf.length) { t.refCells = rf.map((n) => ({ n: String(n), pot: '', res: '' })); t.refCount = Math.min(4, rf.length); const fit = (a) => { a = a || []; while (a.length < t.refCount) a.push(''); return a.slice(0, t.refCount); }; t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); }); }
+  }
   function newFromType(type, visit, mode) {
     const job = D.newJob(type, A.settings(), visit, mode);
     const w = +(A.settings().recWeeks || 4);
@@ -185,15 +207,41 @@
     return job;
   }
 
+  /** Remove stored photos and pages that no report or vessel record uses any more, so deleted really means deleted. */
+  async function sweepPhotos() {
+    const all = await Store.keys('photos');
+    const used = new Set();
+    for (const j of await Store.all('jobs')) jobPhotoIds(j).forEach((id) => used.add(id));
+    for (const v of await Store.all('vessels')) if (v.vesselPhotoId) used.add(v.vesselPhotoId);
+    if (S.job) jobPhotoIds(S.job).forEach((id) => used.add(id));
+    for (const id of all) if (!used.has(id)) await Store.del('photos', id);
+  }
+  const jobPhotoIds = (j) => [...(j.photos || []).map((p) => p.id), j.vesselPhotoId, (j.signoff || {}).photoId, ...((j.signoff || {}).pages || []).map((p) => p.id)].filter(Boolean);
+
+  /** First visit to a unit's Tests page: carry over what the Systems page already says. Only ever fills empty boxes. */
+  window.__autofill = () => {
+    if (!S.job || S.job.type === 'DD') return;
+    const t = ST.curTests(); if (!t || !t.checklist) return;
+    const u = (S.job.iccpUnits || [])[+String(S.testTab || 'iccp:0').split(':')[1] || 0]; if (!u) return;
+    const sig = JSON.stringify([u.fields, u.hull]); if (t.autoSig === sig) return;
+    t.autoSig = sig;
+    fillChecklist(t, u, true);
+    const has = (rows, ks) => (rows || []).some((r) => ks.some((k) => [].concat(r[k] || []).some((x) => String(x || '').trim())));
+    if (!has(t.backEmf, ['emf', 'res']) && !has(t.refCells, ['pot', 'res']) && !has(t.loadShare, ['a']) && !has([t.auto], ['refs']) && !has(t.manual, ['refs'])) fillAnodes(t);
+    save();
+  };
+
   // ---------- click actions ----------
   const ACT = {
     async newjob(b) {
       const v = D.VISITS.find((x) => x.key === b.dataset.visit);
       const mode = b.dataset.mode || S.startMode || 'live';
       const j = newFromType(v ? v.type : b.dataset.type, v ? v.key : null, mode);
+      if (S.startMil) j.military = true;
+      S.startMil = false;
       await Store.put('jobs', j); S.startMode = null; await A.openJob(j.id); remember();
     },
-    newstart() { S.view = 'start'; S.startMode = null; render(); window.scrollTo(0, 0); },
+    newstart() { S.view = 'start'; S.startMode = null; S.startMil = false; render(); window.scrollTo(0, 0); },
     newmode(b) { S.startMode = b.dataset.mode; render(); const t = document.getElementById('visitPick'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     async open(b) { await A.openJob(b.dataset.id); remember(); },
     async dupjob(b) {
@@ -202,16 +250,17 @@
       j.id = 'job-' + Date.now().toString(36); j.created = j.updated = new Date().toISOString();
       j.dateStart = new Date().toISOString().slice(0, 10); j.dateEnd = '';
       j.photos = []; j.signoff = {}; j.cover.caRef = ''; j.cover.yourRef = '';
-      j.tests = D.newTests(j.type);
+      j.tests = D.newTests(j.type); delete j.madeAt; delete j.status; delete j.visited; delete j.aiUsed;
       j.unconfirmed = copiedPaths(j).concat(['cover.location', 'cover.customer']);
       await Store.put('jobs', j); toast('Copied – system details marked "check me", photos, tests, dates and references cleared.'); await A.openJob(j.id);
     },
     async deljob(b) {
-      if (!confirm('Delete this job and its photos?')) return;
-      const j = await Store.get('jobs', b.dataset.id);
-      const keep = new Set((await Store.all('vessels')).map((v) => v.vesselPhotoId));
-      for (const id of [...(j.photos || []).map((p) => p.id), j.vesselPhotoId, (j.signoff || {}).photoId]) if (id && !keep.has(id)) await Store.del('photos', id);
-      await Store.del('jobs', j.id); await A.refreshHome();
+      const j = await Store.get('jobs', b.dataset.id); if (!j) return;
+      const nm = String((j.vessel || {}).name || 'Untitled').toUpperCase(), n = (j.photos || []).length;
+      if (!confirm(`Delete the ${nm} report${n ? ` and its ${n} photo${n > 1 ? 's' : ''}` : ''} from this phone? This can't be undone.`)) return;
+      if (S.job && S.job.id === j.id) { S.job = null; }
+      await Store.del('jobs', j.id); await sweepPhotos();
+      if (S.view === 'job') { toast('Report deleted'); await goHome(); } else await A.refreshHome();
     },
     async delvessel(b) { if (confirm('Delete this vessel record?')) { await Store.del('vessels', b.dataset.key); await A.refreshHome(); } },
     settype(b) {
@@ -335,6 +384,17 @@
       await busy('Polishing caption…', async () => { p.caption = await AppStore.polishCaption(p.title, p.caption); });
       save(); render();
     },
+    sugg(b) {
+      const k = b.dataset.k, cur = String(S.job.text[k] || '').trim();
+      S.job.text[k] = (cur ? cur + '\n' : '') + '- ' + b.dataset.t; save(); render();
+    },
+    async viewphoto(b) { // tap a photo to see it full size
+      const r = await Store.get('photos', b.dataset.id); if (!r) return;
+      const o = document.createElement('div'); o.className = 'viewer'; const url = URL.createObjectURL(r.blob);
+      o.innerHTML = '<img alt=""><button type="button" class="btn ghost">Close</button>'; o.firstChild.src = url;
+      o.onclick = (e) => { if (e.target.tagName === 'IMG') { o.classList.toggle('full'); return; } URL.revokeObjectURL(url); o.remove(); };
+      document.body.appendChild(o);
+    },
     delphoto(b) { if (confirm('Remove this photo?')) { const [p] = S.job.photos.splice(+b.dataset.i, 1); Store.del('photos', p.id); save(); render(); } },
     neg(b) {
       const p = b.dataset.p; let v = String(getP(S.job, p) || '').trim();
@@ -353,22 +413,10 @@
       g.rows = rows; save(); render();
     },
     fillchecklist() {
-      const t = ST.curTests(), u = (S.job.iccpUnits || [])[+String(S.testTab || 'iccp:0').split(':')[1] || 0];
-      if (!u) return;
-      const f = (re) => ((u.fields.find((x) => re.test(x[0])) || [])[1] || '');
-      const set = (q, v) => { const i = RC.CHECKLIST.findIndex((c) => c.q === q); if (i >= 0 && v) t.checklist[i].a = v; };
-      set('System manufacturer', f(/manufacturer/i));
-      set('Serial number', f(/serial/i));
-      const amps = /(\d+)\s*A\b/.exec(f(/output/i)); if (amps) set('System size', amps[1] + ' A');
-      const refMat = (heRows().find((r) => isRef(r[0])) || [])[2]; if (refMat) set('Type of reference cell', refMat);
-      save(); render();
+      const u = (S.job.iccpUnits || [])[+String(S.testTab || 'iccp:0').split(':')[1] || 0]; if (!u) return;
+      fillChecklist(ST.curTests(), u); save(); render();
     },
-    fillanodes() {
-      const t = ST.curTests(), an = anodeNums(), rf = refNums();
-      if (an.length) { t.backEmf = an.map((n) => ({ n: String(n), emf: '', res: '' })); t.loadShare = an.map((n) => ({ n: 'Anode ' + n, a: '' })); }
-      if (rf.length) { t.refCells = rf.map((n) => ({ n: String(n), pot: '', res: '' })); t.refCount = Math.min(4, rf.length); const fit = (a) => { a = a || []; while (a.length < t.refCount) a.push(''); return a.slice(0, t.refCount); }; t.auto.refs = fit(t.auto.refs); t.manual.forEach((r) => { r.refs = fit(r.refs); }); }
-      save(); render();
-    },
+    fillanodes() { fillAnodes(ST.curTests()); save(); render(); },
     async readsignoff() {
       const rec = await Store.get('photos', S.job.signoff.photoId);
       await busy('Reading the sign-off sheet with Claude…', async () => {
@@ -438,11 +486,11 @@
         const name = DocxReport.fileName(S.job) + '.docx';
         S.lastDocx = { name, blob: new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
         if ($('#updVessel') && $('#updVessel').checked) await saveVesselRecord();
-        S.job.status = 'generated'; await saveNow();
+        S.job.status = 'generated'; S.job.madeAt = new Date().toISOString(); await saveNow();
       });
-      const o = $('#genOut'); if (o) o.innerHTML = ST.genOutHtml();
+      const o = $('#genOut'); if (o) { o.innerHTML = A.icons(ST.genOutHtml()); o.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     },
-    sharedocx() { shareBlob(S.lastDocx.blob, S.lastDocx.name); },
+    sharedocx() { if (A.mil()) return; shareBlob(S.lastDocx.blob, S.lastDocx.name); },
     downloaddocx() { download(S.lastDocx.blob, S.lastDocx.name); },
     async print() {
       await busy('Preparing print view…', async () => {
@@ -452,7 +500,8 @@
         host.innerHTML = PrintView.html(S.job, urls);
         await Promise.all([...host.querySelectorAll('img')].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
       });
-      document.title = DocxReport.fileName(S.job);
+      // the page title becomes the PDF's name, but it also goes in browser history, which can sync – so not for military reports
+      document.title = A.mil() ? 'Service report' : DocxReport.fileName(S.job);
       window.print();
       setTimeout(() => { document.title = 'Cathelco Service Reports'; }, 1500);
     },
@@ -468,10 +517,17 @@
     async testkey() { await busy('Testing…', async () => { const r = await AppStore.claude({ content: 'Reply with the single word OK.', maxTokens: 10 }); toast('Claude replied: ' + r.trim()); }); },
     async export() {
       await busy('Exporting…', async () => {
+        // military reports, their photos and any record of the same vessel never leave the phone
+        const all = await Store.all('jobs'), milJobs = all.filter((j) => j.military), jobs = all.filter((j) => !j.military);
+        const name = (v) => String((v && v.name) || '').trim().toUpperCase();
+        const milNames = new Set(milJobs.map((j) => name(j.vessel)).filter(Boolean)), milImo = new Set(milJobs.map((j) => String((j.vessel || {}).imo || '').trim()).filter(Boolean));
+        const vessels = (await Store.all('vessels')).filter((v) => !milNames.has(name(v)) && !(v.imo && milImo.has(String(v.imo).trim())));
+        const milIds = new Set(milJobs.flatMap(jobPhotoIds)), ids = new Set([...jobs.flatMap(jobPhotoIds), ...vessels.map((v) => v.vesselPhotoId).filter(Boolean)].filter((id) => !milIds.has(id)));
         const photos = [];
-        for (const p of await Store.all('photos')) photos.push({ id: p.id, w: p.w, h: p.h, thumb: p.thumb, data: await AppStore.blobToBase64(p.blob) });
-        const data = { app: 'cathelco-reports', version: 1, exported: new Date().toISOString(), jobs: await Store.all('jobs'), vessels: await Store.all('vessels'), photos };
+        for (const id of ids) { const p = await Store.get('photos', id); if (p) photos.push({ id: p.id, w: p.w, h: p.h, thumb: p.thumb, pdf: p.pdf, name: p.name, data: await AppStore.blobToBase64(p.blob) }); }
+        const data = { app: 'cathelco-reports', version: 1, exported: new Date().toISOString(), jobs, vessels, photos };
         await shareBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `Cathelco_reports_backup_${new Date().toISOString().slice(0, 10)}.json`);
+        if (milJobs.length) toast(`${milJobs.length} military report${milJobs.length > 1 ? 's were' : ' was'} left out of the backup.`, 5000);
       });
     },
     import() { $('#importInput').click(); },
@@ -512,7 +568,8 @@
     return images;
   }
   async function saveVesselRecord() {
-    const j = S.job; const key = A.vesselKey(j.vessel); if (!key) return;
+    const j = S.job; if (j.military) return;
+    const key = A.vesselKey(j.vessel); if (!key) return;
     const old = (await Store.get('vessels', key)) || {};
     await Store.put('vessels', { ...old, key, name: j.vessel.name.trim().toUpperCase(), imo: String(j.vessel.imo || '').trim(), customer: j.cover.customer, systems: j.cover.systems, include: j.include, iccpUnits: j.iccpUnits, hullEquipment: j.hullEquipment, ancillary: j.ancillary, mgpsUnits: j.mgpsUnits, mgpsAnodes: j.mgpsAnodes, vesselPhotoId: j.vesselPhotoId || old.vesselPhotoId || null, updated: new Date().toISOString(), lastJob: j.id });
   }
@@ -533,7 +590,7 @@
       if (d.app !== 'cathelco-reports') throw new Error('Not a Cathelco reports backup file.');
       for (const p of d.photos || []) {
         const bin = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
-        await Store.put('photos', { id: p.id, w: p.w, h: p.h, thumb: p.thumb, blob: new Blob([bin], { type: 'image/jpeg' }) });
+        await Store.put('photos', { id: p.id, w: p.w, h: p.h, thumb: p.thumb, ...(p.pdf ? { pdf: true, name: p.name } : {}), blob: new Blob([bin], { type: p.pdf ? 'application/pdf' : 'image/jpeg' }) });
       }
       for (const j of d.jobs || []) await Store.put('jobs', ReportCore.migrate(j));
       for (const v of d.vessels || []) await Store.put('vessels', v);
@@ -548,7 +605,8 @@
   }
 
   // ---------- start-up ----------
-  function net() { const n = $('#net'); n.textContent = navigator.onLine ? 'online' : 'offline'; n.classList.toggle('off', !navigator.onLine); }
+  function net() { const n = $('#net'), m = A.mil(); n.textContent = m ? 'AI off' : navigator.onLine ? 'online' : 'offline'; n.classList.toggle('off', !m && !navigator.onLine); }
+  window.__net = net;
   window.addEventListener('online', net); window.addEventListener('offline', net); net();
   window.addEventListener('pagehide', () => { saveNow(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
@@ -566,8 +624,10 @@
 
   (async () => {
     await A.refreshHome();
+    try { if (sessionStorage.getItem('cr-view') === 'settings') { S.view = 'settings'; render(); storageInfo(); } sessionStorage.removeItem('cr-view'); if (S.view === 'settings') { sweepPhotos().catch(() => {}); return; } } catch (e) { /* ignore */ }
     try {
       const last = JSON.parse(localStorage.getItem('cr-last') || 'null');
+      sweepPhotos().catch((e) => console.error(e));
       if (last && await Store.get('jobs', last.id)) { await A.openJob(last.id); S.step = last.step || 'job'; render(); return; }
     } catch (e) { /* ignore */ }
     render();

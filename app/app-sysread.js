@@ -40,6 +40,7 @@
 
   const orig = window.Views.systems;
   window.Views.systems = () => {
+    if (A.mil()) return orig();
     let h = card() + orig();
     for (const kind of ['iccpUnits', 'mgpsUnits']) {
       (S.job[kind] || []).forEach((u, ui) => {

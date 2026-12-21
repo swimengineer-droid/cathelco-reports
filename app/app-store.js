@@ -30,6 +30,7 @@
   const req = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const Store = {
     get: (store, key) => tx(store, 'readonly', (s) => req(s.get(key))),
+    keys: (store) => tx(store, 'readonly', (s) => req(s.getAllKeys())),
     all: (store) => tx(store, 'readonly', (s) => req(s.getAll())),
     put: (store, val) => tx(store, 'readwrite', (s) => req(s.put(val))),
     del: (store, key) => tx(store, 'readwrite', (s) => req(s.delete(key))),
@@ -112,6 +113,9 @@
     try { return JSON.parse(localStorage.getItem('cr-settings') || '{}'); } catch (e) { return {}; }
   }
   async function claude({ system, content, maxTokens = 2000 }) {
+    const M = g.Military, job = g.__app && g.__app.S.job;
+    if ((job && job.military) || (M && M.isLocked())) throw new Error('AI is off in military mode.');
+    if (job) job.aiUsed = true;
     const s = settings();
     if (!s.apiKey) throw new Error('No Claude API key set (Settings).');
     if (!navigator.onLine) throw new Error('No signal – try again when online.');

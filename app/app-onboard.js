@@ -113,20 +113,21 @@ uncertain (array of the fields you could not read with confidence).` });
   // ---------- view ----------
   function view() {
     const j = S.job, so = j.signoff || {}, P = pages(), s = A.settings();
-    const after = j.mode === 'after';
+    const after = j.mode === 'after', m = A.mil();
     const th = (p) => (p.kind === 'pdf' ? `<div class="page pdf"><span>PDF</span><small>${esc(p.name || 'report.pdf')}</small><button class="x" data-ob="del" data-id="${p.id}" aria-label="Remove page">✕</button></div>`
-      : `<div class="page"><img src="${S.thumbs[p.id] || ''}" alt="Report page"><button class="x" data-ob="del" data-id="${p.id}" aria-label="Remove page">✕</button></div>`);
+      : `<div class="page"><img src="${S.thumbs[p.id] || ''}" alt="Report page" data-act="viewphoto" data-id="${p.id}"><button class="x" data-ob="del" data-id="${p.id}" aria-label="Remove page">✕</button></div>`);
     return `<section class="card lead-card">
       <h2>${after ? 'Start with the on-board report' : 'On-board service report'}</h2>
-      <p>${after ? 'Photograph each page of the signed on-board service report, or upload it as a PDF. Claude reads it and fills in the vessel, dates, references, work done and comments for you to check.'
+      <p>${m ? 'Photograph each page of the signed on-board service report, or attach the PDF, to keep it with this report. Tap a page to see it full size while you type the details below.'
+        : after ? 'Photograph each page of the signed on-board service report, or upload it as a PDF. Claude reads it and fills in the vessel, dates, references, work done and comments for you to check.'
         : 'Photograph the signed sheet at the end of the visit, or upload it as a PDF. Claude reads it and offers the details for the report.'}</p>
       ${P.length ? `<div class="pages">${P.map(th).join('')}</div>` : ''}
       <div class="btns"><button class="btn" data-ob="cam">Photograph a page</button><button class="btn ghost" data-ob="file">Upload photos or PDF</button></div>
-      ${P.length ? `<div class="btns"><button class="btn blue wide" data-ob="read" ${s.apiKey ? '' : 'disabled'}>${so.readAt ? 'Read again' : `Read ${P.length > 1 ? `all ${P.length} pages` : 'the report'}`}</button></div>` : ''}
-      ${s.apiKey ? '' : '<p class="muted">Reading needs a Claude API key (Settings) and signal. Without it, type the details below.</p>'}
-      ${so.uncertain && so.uncertain.length ? `<div class="warn warn">Check these – Claude was unsure of: <b>${esc([].concat(so.uncertain).map((k) => ((D.SIGNOFF_FIELDS.find((f) => f[0] === k) || [])[1] || k)).join(', '))}</b></div>` : ''}
+      ${P.length && !m ? `<div class="btns"><button class="btn blue wide" data-ob="read" ${s.apiKey ? '' : 'disabled'}>${so.readAt ? 'Read again' : `Read ${P.length > 1 ? `all ${P.length} pages` : 'the report'}`}</button></div>` : ''}
+      ${s.apiKey || m ? '' : '<p class="muted">Reading needs a Claude API key (Settings) and signal. Without it, type the details below.</p>'}
+      ${!m && so.uncertain && so.uncertain.length ? `<div class="warn warn">Check these – Claude was unsure of: <b>${esc([].concat(so.uncertain).map((k) => ((D.SIGNOFF_FIELDS.find((f) => f[0] === k) || [])[1] || k)).join(', '))}</b></div>` : ''}
       <div id="proposals">${proposalsHtml()}</div></section>
-      <details class="card" ${so.readAt || !after ? 'open' : ''}><summary><h2>Details from the sheet</h2></summary>
+      <details class="card" ${so.readAt || !after || m ? 'open' : ''}><summary><h2>Details from the sheet</h2></summary>
       ${D.SIGNOFF_FIELDS.map(([k, l, area]) => A.inp('signoff.' + k, { label: l, area })).join('')}
       <button class="btn ghost" data-act="proposesignoff">Offer these for the report</button></details>`;
   }
@@ -138,7 +139,7 @@ uncertain (array of the fields you could not read with confidence).` });
     const b = e.target.closest('[data-ob]');
     if (!b || !S.job) return;
     const a = b.dataset.ob;
-    if (a === 'cam') { camIn.value = ''; camIn.click(); return; }
+    if (a === 'cam') { if (A.mil()) { window.Military.camera(addFiles); return; } camIn.value = ''; camIn.click(); return; }
     if (a === 'file') { fileIn.value = ''; fileIn.click(); return; }
     if (a === 'del') {
       const so = S.job.signoff; so.pages = pages().filter((p) => p.id !== b.dataset.id);

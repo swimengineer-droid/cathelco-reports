@@ -11,15 +11,15 @@
   }
   function photoCard(p, idx, secs, units) {
     const sec = secs.find((s) => s.key === p.section) || { titles: [] };
-    return `<div class="pc"><img src="${S.thumbs[p.id] || ''}" alt="">
-      <div class="pcb"><input data-b="photos.${idx}.title" value="${esc(p.title)}" placeholder="Title (bold)" list="dl-t-${p.section}">
-      <textarea data-b="photos.${idx}.caption" placeholder="Short note / caption">${esc(p.caption)}</textarea>
-      <details><summary class="muted" style="cursor:pointer;margin:2px 0">Quick captions</summary><div class="chips">${D.quickCaptions(p.section).map((q, qi) => `<button class="chip" data-act="qc" data-i="${idx}" data-q="${qi}">${esc(q)}</button>`).join('')}</div></details>
-      <div class="btns" style="margin:4px 0 0"><button class="btn ghost sm" data-act="rot" data-i="${idx}" data-d="-1">↺</button><button class="btn ghost sm" data-act="rot" data-i="${idx}" data-d="1">↻</button>
-      <button class="btn ghost sm" data-act="mv" data-i="${idx}" data-d="-1">▲</button><button class="btn ghost sm" data-act="mv" data-i="${idx}" data-d="1">▼</button>
-      ${units && units.length > 1 ? `<select data-act-change="moveunit" data-i="${idx}" style="width:auto;padding:5px">${units.map((u, ui) => `<option value="${ui}" ${Math.min(p.unit || 0, units.length - 1) === ui ? 'selected' : ''}>${esc(u.title || 'UNIT ' + (ui + 1))}</option>`).join('')}</select>` : ''}
-      <select data-act-change="movesec" data-i="${idx}" style="width:auto;padding:5px">${secs.map((s) => `<option value="${s.key}" ${s.key === p.section ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
-      <button class="btn ghost sm" data-act="polishcap" data-i="${idx}">✨</button><button class="btn red sm" data-act="delphoto" data-i="${idx}">🗑</button></div></div></div>`;
+    return `<div class="pc"><img src="${S.thumbs[p.id] || ''}" alt="${esc(p.title || 'Photo')}" data-act="viewphoto" data-id="${p.id}">
+      <div class="pcb"><input data-b="photos.${idx}.title" value="${esc(p.title)}" placeholder="Title" aria-label="Photo title" list="dl-t-${p.section}">
+      <textarea data-b="photos.${idx}.caption" placeholder="Note" aria-label="Photo note">${esc(p.caption)}</textarea></div>
+      <details class="qcs"><summary>Quick captions</summary><div class="chips">${D.quickCaptions(p.section).map((q, qi) => `<button class="chip" data-act="qc" data-i="${idx}" data-q="${qi}">${esc(q)}</button>`).join('')}</div></details>
+      <div class="ptools"><button class="btn ghost sm" data-act="rot" data-i="${idx}" data-d="-1" aria-label="Turn left">↺</button><button class="btn ghost sm" data-act="rot" data-i="${idx}" data-d="1" aria-label="Turn right">↻</button>
+      <button class="btn ghost sm" data-act="mv" data-i="${idx}" data-d="-1" aria-label="Move earlier">▲</button><button class="btn ghost sm" data-act="mv" data-i="${idx}" data-d="1" aria-label="Move later">▼</button>
+      ${A.aiOn() ? `<button class="btn ghost sm" data-act="polishcap" data-i="${idx}" aria-label="Polish the note">✨</button>` : ''}<button class="btn red sm" data-act="delphoto" data-i="${idx}" aria-label="Delete photo">🗑</button></div>
+      <div class="pmove">${units && units.length > 1 ? `<select data-act-change="moveunit" data-i="${idx}" aria-label="Unit">${units.map((u, ui) => `<option value="${ui}" ${Math.min(p.unit || 0, units.length - 1) === ui ? 'selected' : ''}>${esc(u.title || 'UNIT ' + (ui + 1))}</option>`).join('')}</select>` : ''}
+      <select data-act-change="movesec" data-i="${idx}" aria-label="Section">${secs.map((s) => `<option value="${s.key}" ${s.key === p.section ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></div></div>`;
   }
   const ICCP_SECS = ['iccp_unit', 'dock_bottom', 'replacement', 'cofferdams', 'undocking', 'testing'];
   const MGPS_SECS = ['mgps_unit', 'mgps_inspection', 'mgps_tests'];
@@ -62,10 +62,12 @@
     return { sec: key === 'additional' ? null : m[1], at: 'Photograph Index at the end of the report, numbered in order.',
       notes: `Added to the text of ${m[0]}. You can check and change the wording under “Photo notes” on the Text page before it goes in.` };
   }
+  /** A row of links to the parts of a long page. */
+  const jumpBar = (items, label) => `<nav class="jump" aria-label="${label}">${items.map((x) => `<button type="button" data-jump="${x.id}" class="${x.on ? 'has' : ''}">${esc(x.label)}${x.n ? ` <b>${x.n}</b>` : ''}</button>`).join('')}</nav>`;
   function stepPhotos() {
     const j = S.job;
     const secs = sectionsFor(j);
-    return `<p class="muted">Take each photo here – rotation is fixed in the pixels as it is saved. ${j.type === 'DD' ? 'Each photo becomes a photo row (photo left, caption right).' : 'Control unit photos go in the System Description; all others go in the Photograph Index (2 × 2 grid).'}</p>` +
+    return jumpBar(secs.map((s) => { const n = j.photos.filter((p) => p.section === s.key).length; return { id: 'ps-' + s.key, label: s.label.replace(' (Photograph Index)', ''), n, on: !!n }; }), 'Photo sections') +
       secs.map((s) => {
         const list = j.photos.map((p, i) => [p, i]).filter(([p]) => p.section === s.key);
         const units = unitsFor(j, s.key);
@@ -81,7 +83,7 @@
         const wr = whereInReport(j, s.key), unitSec = wr.sec && /^iccpTesting@/.test(wr.sec);
         const off = wr.sec && (unitSec ? !RC.reportSections(j).some((x) => /^iccpTesting@/.test(x.key) && RC.sectionOn(j, x.key)) : !RC.sectionOn(j, wr.sec));
         const where = `<div class="where${off ? ' off' : ''}"><div><b>In the report:</b> ${esc(wr.at)}</div><div><b>Notes by each photo:</b> ${esc(wr.notes)}</div>${off ? '<div class="offnote">This section is unticked on the Create report page, so these photos are left out.</div>' : ''}</div>`;
-        return `<div class="card sec"><h3>${esc(s.label)} <span class="pill">${list.length}</span></h3><p class="muted">${esc(s.hint)}</p>${where}
+        return `<div class="card sec" id="ps-${s.key}"><h3>${esc(s.label)} <span class="pill">${list.length}</span></h3><p class="muted">${esc(s.hint)}</p>${where}
         <datalist id="dl-t-${s.key}">${s.titles.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
         ${body}${cp}</div>`;
       }).join('');
@@ -159,7 +161,7 @@
     const bar = tabs.length > 1 ? `<div class="seg tabstick" style="margin-bottom:12px;flex-wrap:wrap">${tabs.map((t) => `<button data-act="testtab" data-tab="${t.id}" class="${t.id === id ? 'on' : ''}">${esc(t.label)}</button>`).join('')}</div>` : '';
     const [k, i] = id.split(':');
     let html;
-    if (k === 'iccp') { unitTests(j, +i); html = iccpTestsHtml(baseOf(+i)); }
+    if (k === 'iccp') { unitTests(j, +i); if (window.__autofill) window.__autofill(); html = iccpTestsHtml(baseOf(+i)); }
     else html = mgpsTestsHtml(+i);
     const cp = j.type !== 'DD' && j.include.iccp && j.tests.cellPlot ? `<div class="card"><h2>Cell plot OFF / ON <span class="pill">whole hull</span></h2>${cellPlotHtml(j.tests)}</div>` : '';
     return bar + html + (k === 'iccp' ? cp : '');
@@ -257,27 +259,31 @@
     const j = S.job;
     const s = A.settings();
     const hide = (k) => (!j.include.mgps && /mgps/i.test(k)) || (!j.include.iccp && /^(iccpDesc|dockBottom|replacement|cofferdams|undocking|testing|autoMode|manualMode|loadShare|alarm|cellPlot|findingsIccp)/.test(k));
-    return `<div class="card"><h3 style="margin-top:0">Formatting your text</h3>
+    const ai = A.aiOn(), list = D.TEXT_SECTIONS[j.type].filter(([k]) => !hide(k));
+    const filled = (k) => Object.keys(j.text).some((x) => x.split('@')[0] === k && String(j.text[x] || '').trim());
+    const sug = RC.suggest(j);
+    const sugHtml = (k) => { const xs = (sug[k] || []).filter((x) => !String(j.text[k] || '').includes(x)); return xs.length ? `<div class="sug"><b>From your results</b><span class="muted">Tap a line to add it, then edit it if you need to.</span>${xs.map((x) => `<button type="button" class="chip" data-act="sugg" data-k="${k}" data-t="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>` : ''; };
+    return jumpBar(list.map(([k, l]) => ({ id: 'tx-' + k, label: l.replace(/ – (intro|notes|comments|other comments)$/, (m, w) => (w === 'intro' ? '' : m)).replace('System Description', 'description'), on: filled(k) })), 'Text sections') + `<div class="card"><details class="fmt"><summary><b>Formatting:</b> start a line with <code>-</code> and a space for a bullet point</summary>
       <table class="fmtkey"><tr><td><code>- Panel secure</code></td><td>• bullet point – start the line with a hyphen and a space</td></tr>
       <tr><td><code>## Aft unit</code></td><td>sub-heading</td></tr><tr><td><code>Note: …</code></td><td>highlighted note</td></tr>
       <tr><td><code>1. Isolate panel</code></td><td>numbered step</td></tr><tr><td>anything else</td><td>a normal paragraph</td></tr></table>
-      <p class="muted" style="margin:8px 0 0">In Conclusion and Recommendations every line is a bullet point anyway. ✨ Polish (needs signal + API key) turns notes into report wording and keeps your bullet points; you can undo it.</p>
-      <div class="btns"><button class="btn blue" data-act="polishall" ${s.apiKey ? '' : 'disabled'}>✨ Polish all sections</button></div></div>` +
-      D.TEXT_SECTIONS[j.type].filter(([k]) => !hide(k)).map(([k, label, hint]) => {
+      <p class="muted" style="margin:8px 0 0">In Conclusion and Recommendations every line is a bullet point anyway.</p></details>
+      ${ai ? '<div class="btns"><button class="btn blue" data-act="polishall">✨ Polish all sections</button></div><p class="muted">Polish turns your notes into report wording and keeps your bullet points. You can undo it.</p>' : ''}</div>` +
+      list.map(([k, label, hint]) => {
         const kind = Object.keys(D.UNIT_TEXT).find((kk) => D.UNIT_TEXT[kk].includes(k));
         const units = kind ? (j[kind] || []) : [];
         const chips = (key) => (D.STANDARD_TEXT[k] || []).length ? `<div class="chips">${D.STANDARD_TEXT[k].map((x, xi) => `<button class="chip" data-act="stdtext" data-key="${key}" data-k="${k}" data-i="${xi}">+ ${esc(x.length > 48 ? x.slice(0, 46) + '…' : x)}</button>`).join('')}</div>` : '';
-        const polishBtns = (key, lab) => `<button class="btn ghost sm" data-act="bullet" data-k="${key}" title="Start the line with - so it prints as a bullet point">• Bullet</button><button class="btn ghost sm" data-act="polish" data-k="${key}" data-l="${esc(lab)}" ${s.apiKey ? '' : 'disabled'}>✨ Polish</button>${S.polishPrev[key] != null ? `<button class="btn ghost sm" data-act="unpolish" data-k="${key}">↶ Undo polish</button>` : ''}`;
+        const polishBtns = (key, lab) => `<button class="btn ghost sm" data-act="bullet" data-k="${key}" title="Start the line with - so it prints as a bullet point">• Bullet</button>${ai ? `<button class="btn ghost sm" data-act="polish" data-k="${key}" data-l="${esc(lab)}">✨ Polish</button>` : ''}${S.polishPrev[key] != null ? `<button class="btn ghost sm" data-act="unpolish" data-k="${key}">↶ Undo polish</button>` : ''}`;
         if (units.length > 1) {
           const split = RC.isSplit(j, k);
           const sys = kind === 'iccpUnits' ? 'ICCP' : 'MGPS';
           const toggle = `<label class="f" style="display:flex;gap:8px;align-items:center;margin:4px 0 6px"><input type="checkbox" data-act-change="splittext" data-k="${k}" ${split ? 'checked' : ''} style="width:auto"><span style="margin:0;font-weight:normal;color:var(--text)">Separate box for each ${sys} unit</span></label>`;
-          if (!split) return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}<p class="muted" style="margin:0 0 4px">One box for all ${units.length} ${sys} units${/^findings/.test(k) ? ` (printed under one "${sys}" heading)` : ''}.</p>${inp('text.' + k, { area: true, ph: PH(k) })}${chips(k)}<div class="btns">${polishBtns(k, label)}</div></div>`;
-          return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}` +
+          if (!split) return `<div class="card" id="tx-${k}"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}<p class="muted" style="margin:0 0 4px">One box for all ${units.length} ${sys} units${/^findings/.test(k) ? ` (printed under one "${sys}" heading)` : ''}.</p>${inp('text.' + k, { area: true, ph: PH(k) })}${chips(k)}<div class="btns">${polishBtns(k, label)}</div></div>`;
+          return `<div class="card" id="tx-${k}"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}` +
             units.map((u, ui) => { const key = ui ? `${k}@${ui}` : k; return `<div style="border-left:3px solid var(--blue);padding-left:10px;margin:10px 0"><b style="color:var(--navy);font-size:13px">${esc(u.title || 'UNIT ' + (ui + 1))}</b>${inp('text.' + key, { area: true, ph: PH(k) })}${chips(key)}<div class="btns" style="margin-top:4px">${polishBtns(key, label + ' – ' + (u.title || 'unit ' + (ui + 1)))}</div></div>`; }).join('') + '</div>';
         }
-        return `<div class="card"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}
-        ${inp('text.' + k, { area: true, ph: PH(k) })}${chips(k)}
+        return `<div class="card" id="tx-${k}"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}
+        ${inp('text.' + k, { area: true, ph: PH(k) })}${sugHtml(k)}${chips(k)}
         <div class="btns">${polishBtns(k, label)}
         ${k === 'recommendations' ? `<select data-act-change="weeks" style="width:auto;padding:5px">${[2, 3, 4].map((w) => `<option ${+(s.recWeeks || 4) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><span class="muted">weeks</span>${D.STANDARD_RECS(+(s.recWeeks || 4)).map((r, i) => `<button class="chip" data-act="stdrec" data-i="${i}">+ ${esc(['ICCP off after undocking', 'MGPS in use / out of use', 'Refer to manuals'][i])}</button>`).join('')}` : ''}</div></div>`;
       }).join('');
@@ -299,16 +305,18 @@
       <p>Look through the pages first, then create the Word report to share or save.</p>
       <div class="btns"><button class="btn blue wide" data-pv="open">Preview the report</button></div>
       <div class="btns"><button class="btn" data-act="gendocx">Create Word report</button><button class="btn ghost" data-act="print">Save as PDF</button></div>
-      <label class="tick" style="margin:6px 0"><input type="checkbox" id="updVessel" checked> Update the vessel record with this job's system details</label>
+      ${A.mil() ? '' : '<label class="tick" style="margin:6px 0"><input type="checkbox" id="updVessel" checked> Update the vessel record with this job\'s system details</label>'}
       <div id="genOut"></div>
-      <p class="muted">${n.error ? `${n.error} error(s) above – you can still create the report, but check them first. ` : ''}Save as PDF opens the phone's print screen: choose "Save as PDF". The Word file is the master copy.</p></div>`;
+      <p class="muted">${n.error ? `${n.error} error(s) above – you can still create the report, but check them first. ` : ''}Save as PDF opens the phone's print screen: choose "Save as PDF"${A.mil() ? ' and a folder on this device, not a printer or Drive' : ''}. The Word file is the master copy.</p></div>
+      ${A.mil() ? `<div class="card"><h2>When you have finished with this report</h2><p>Once the Word file has been handed over, you can remove the report, its photos and the on-board report from this app. Files you saved are not touched.</p><button class="btn red" data-act="deljob" data-id="${esc(S.job.id)}">Delete this report from the phone</button></div>` : ''}`;
   }
   function genOutHtml() {
     if (!S.lastDocx) return '';
     return `<div class="warn info"><b>${esc(S.lastDocx.name)}</b> (${Math.round(S.lastDocx.blob.size / 1024)} KB)</div>
-      <div class="btns"><button class="btn blue" data-act="sharedocx">📤 Share</button><button class="btn ghost" data-act="downloaddocx">⬇ Save to phone</button></div>`;
+      <div class="btns">${A.mil() ? '' : '<button class="btn blue" data-act="sharedocx">📤 Share</button>'}<button class="btn ${A.mil() ? 'blue' : 'ghost'}" data-act="downloaddocx">⬇ Save to phone</button></div>
+      ${A.mil() ? '<p class="muted">Saved files go to the phone’s Downloads folder. From there it is an ordinary file, so check it isn’t in a folder that syncs to a cloud.</p>' : ''}`;
   }
 
-  window.Views = Object.assign(window.Views || {}, { photos: stepPhotos, tests: stepTests, signoff: stepSignoff, text: stepText, generate: stepGenerate, after: { generate: () => { const o = document.getElementById('genOut'); if (o) o.innerHTML = genOutHtml(); } } });
+  window.Views = Object.assign(window.Views || {}, { photos: stepPhotos, tests: stepTests, signoff: stepSignoff, text: stepText, generate: stepGenerate, after: { generate: () => { const o = document.getElementById('genOut'); if (o) o.innerHTML = A.icons(genOutHtml()); } } });
   window.__steps = { unitTests, mgpsTests, curTests, unitKind, normaliseOrder, countFromLabel, buildProposals, proposalsHtml, genOutHtml, sectionsFor };
 })();

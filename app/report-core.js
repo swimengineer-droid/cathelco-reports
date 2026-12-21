@@ -485,6 +485,60 @@
     if (/^photos\./.test(path)) return { step: 'photos', sel };
     return { step: 'job', sel };
   }
+  /** Sentences the recorded results support, for the Conclusion and Recommendations. Worked out on the phone from the
+      readings alone; each one states what was measured, and nothing is added until it is tapped. */
+  function suggest(job) {
+    const con = [], rec = [], T = job.tests || {}, inc = effInclude(job), has = (v) => String(v == null ? '' : v).trim() !== '';
+    const lowIns = (what, v) => { con.push(`Low insulation resistance was recorded on ${what} (${resistanceText(v)}).`); rec.push(`Investigate and rectify the low insulation resistance on ${what}.`); };
+    const uns = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
+    if (inc.iccp) uns.forEach((u, ui) => {
+      const t = ui ? (T.more || [])[ui - 1] : T; if (!t) return;
+      if (!sectionOn(job, job.type === 'DD' ? 'undocking' : 'iccpTesting@' + ui)) return;
+      const L = iccpLabel(job, ui);
+      if (job.type === 'DD') {
+        const rows = (t.undocking || []).flatMap((x) => (x.rows || []).map((r) => ({ ...r, group: x.group }))).filter((r) => has(r.value));
+        const bad = rows.filter((r) => (isEarthRow(r.no) || /n\/a/i.test(r.type || '') ? earthProblem(r.value) : insulationProblem(r.value)));
+        if (rows.length && !bad.length) con.push(`All ${L} hull equipment tested before undocking showed good resistance values.`);
+        bad.filter((r) => !isEarthRow(r.no) && !/n\/a/i.test(r.type || '')).forEach((r) => lowIns(`${L} ${String(r.no).toLowerCase()}`, r.value));
+        return;
+      }
+      const a = t.auto || {}, bits = [has(a.output) && `${withUnit(a.output, '%')} output`, has(a.current) && withUnit(a.current, 'A'), has(a.voltage) && withUnit(a.voltage, 'V')].filter(Boolean);
+      if (bits.length > 1) con.push(`The ${L} system was tested in automatic mode at ${bits.length > 2 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits.join(' and ')}.`);
+      const ins = [...(t.backEmf || []).map((r) => [`${L} anode ${r.n}`, r.res]), ...(t.refCells || []).map((r) => [`${L} reference cell ${r.n}`, r.res])].filter((x) => has(x[1]));
+      const badI = ins.filter((x) => insulationProblem(x[1]));
+      if (ins.length && !badI.length) con.push(`All ${L} anode and reference cell circuits tested showed good insulation resistance.`);
+      badI.forEach((x) => lowIns(x[0], x[1]));
+      const ea = (t.earth || []).filter((r) => has(r.v)), badE = ea.filter((r) => earthProblem(r.v));
+      if (ea.length && !badE.length) con.push(`All ${L} earth continuity checks were below 0.2 Ω.`);
+      badE.forEach((r) => { con.push(`The ${L} earth continuity check “${r.m}” was outside the 0.2 Ω limit (${withUnit(r.v, 'Ω')}).`); rec.push(`Clean and remake the ${L} earth connection “${r.m}” so that it measures below 0.2 Ω.`); });
+      const man = (t.manual || []).filter((r) => (r.refs || []).some(has));
+      if (man.length > 1) {
+        const f = man[0], l = man[man.length - 1], ps = (f.refs || []).map((x, i) => [parseReading(x).num, parseReading((l.refs || [])[i]).num]).filter((p) => p[0] != null && p[1] != null);
+        if (ps.length && ps.every((p) => p[1] < p[0])) con.push(`The ${L} reference cells responded correctly to the output current in manual mode.`);
+      }
+      const ls = (t.loadShare || []).map((r) => parseReading(r.a).num).filter((n) => n != null && n > 0);
+      if (ls.length > 1) {
+        const mx = Math.max(...ls), mn = Math.min(...ls);
+        con.push((mx - mn) / mx <= 0.3 ? `The load is shared evenly between the ${L} anodes.` : `The load is not shared evenly between the ${L} anodes (${mn} A to ${mx} A).`);
+      }
+      const wi = CHECKLIST.findIndex((c) => /water ingress/i.test(c.q));
+      if (/^yes/i.test(((t.checklist || [])[wi] || {}).a || '')) { con.push(`Evidence of water ingress was found in the ${L} cofferdams.`); rec.push(`Renew the ${L} cofferdam gaskets and check that the cofferdams stay dry.`); }
+    });
+    if (inc.iccp && job.type !== 'DD' && T.cellPlot && sectionOn(job, 'cellPlot')) {
+      const pts = (T.cellPlot.rows || []).flatMap((r) => [[r.pos, 'Port', r.pOn], [r.pos, 'Stbd', r.sOn]]).map((x) => [`${x[0]} ${x[1]}`, classifyPotential(x[2], T.cellPlot.electrode)]).filter((x) => x[1]);
+      const lvl = (k) => pts.filter((x) => x[1] === k).map((x) => x[0]);
+      if (pts.length && !lvl('under').length && !lvl('over').length) con.push('With the ICCP system ON, the cell plot shows the hull is within the recommended protection levels.');
+      for (const k of ['under', 'over']) if (lvl(k).length) { con.push(`With the ICCP system ON, the cell plot shows ${k}-protection at: ${lvl(k).join(', ')}.`); rec.push(`Repeat the cell plot to confirm the ${k}-protection readings once the ICCP system has been running and the hull potential has settled.`); }
+    }
+    if (inc.mgps && sectionOn(job, 'mgpsTesting')) (T.mgps || []).forEach((m, mi) => {
+      if (!m || mi >= (job.mgpsUnits || []).length) return;
+      const nm = (job.mgpsUnits || []).length > 1 ? `MGPS unit ${mi + 1}` : 'MGPS';
+      const rs = (m.anodes || []).map((r) => [r.n, parseReading(r.disp).num, parseReading(r.meas).num]).filter((r) => r[1] != null && r[2] != null), bad = rs.filter((r) => Math.abs(r[1] - r[2]) > 0.5);
+      if (rs.length && !bad.length) con.push(`The displayed and measured currents agree on all ${nm} anodes tested.`);
+      bad.forEach((r) => { con.push(`${nm} anode ${r[0]} displayed ${r[1]} A but measured ${r[2]} A.`); rec.push(`Investigate the output of ${nm} anode ${r[0]}, where the displayed and measured currents do not agree.`); });
+    });
+    return { conclusion: con, recommendations: rec };
+  }
   function validate(job) {
     const out = [];
     const t = job.tests || {};
@@ -504,6 +558,21 @@
       else if (!seen[n]) seen[n] = k;
     }
 
+    // Empty sections print as a bare heading
+    const anyText = (re) => Object.entries(job.text || {}).some(([k, val]) => re.test(k.split('@')[0]) && String(val || '').trim());
+    if (sectionOn(job, 'findings') && !anyText(/^findings/)) out.push({ level: 'warn', where: 'Findings on Arrival', msg: 'Nothing written yet', go: goTo('text.findings') });
+    if (sectionOn(job, 'conclusion') && !anyText(/^conclusion$/)) out.push({ level: 'warn', where: 'Conclusion', msg: 'Nothing written yet. Suggestions from your results are under the box', go: goTo('text.conclusion') });
+    if (sectionOn(job, 'recommendations') && !anyText(/^recommendations$/)) out.push({ level: 'warn', where: 'Recommendations', msg: 'Nothing written yet', go: goTo('text.recommendations') });
+    // A bad result the text never mentions
+    const allText = Object.entries(job.text || {}).filter(([k]) => /^(findings|conclusion|recommendations|testing|undocking)/.test(k)).map((x) => x[1]).join(' ');
+    if (suggest(job).conclusion.some((x) => /^Low insulation/.test(x)) && !/insulation|megger|low resist|ground(ed|ing)? cable|MΩ|kΩ/i.test(allText)) out.push({ level: 'warn', where: 'Conclusion', msg: 'A low insulation reading was recorded but the text doesn’t mention it', go: goTo('text.conclusion') });
+    // System description gaps
+    if (effInclude(job).iccp && sectionOn(job, 'iccpDesc')) (job.iccpUnits || []).forEach((u, ui) => {
+      const gaps = (u.fields || []).map((f, fi) => [f, fi]).filter(([f]) => /serial|input|output/i.test(f[0] || '') && !String(f[1] || '').trim());
+      if (gaps.length) out.push({ level: 'warn', where: `Systems (${u.title || 'ICCP UNIT ' + (ui + 1)})`, msg: `${gaps.map(([f]) => f[0]).join(', ')} not filled in`, go: goTo(`iccpUnits.${ui}.fields.${gaps[0][1]}.1`) });
+    });
+    if (!((job.signoff || {}).photoId || ((job.signoff || {}).pages || []).length)) out.push({ level: 'info', where: 'On-board report', msg: 'The signed on-board report is not attached', go: { step: 'signoff', sel: '[data-ob="cam"]' } });
+
     // Copied fields not yet confirmed
     // "check me" fields, one warning per page (and per unit on the Tests page), in the order they appear
     const groups = new Map();
@@ -516,7 +585,7 @@
       const tabName = !g.tab ? '' : /^mgps/.test(g.tab) ? (((job.mgpsUnits || [])[+g.tab.split(':')[1]] || {}).title || 'MGPS')
         : (((job.iccpUnits || [])[+g.tab.split(':')[1]] || {}).title || 'ICCP UNIT ' + (+g.tab.split(':')[1] + 1));
       const where = { job: 'Job details', systems: 'Systems', tests: 'Tests', signoff: 'On-board report', text: 'Text', photos: 'Photos' }[g.step] + ((job.iccpUnits || []).length > 1 || /^mgps/.test(g.tab || '') ? (tabName ? ` (${tabName})` : '') : '');
-      const n = paths.length, what = g.step === 'tests' ? 'reading(s) filled in from photos' : 'field(s) copied or read by Claude';
+      const n = paths.length, what = job.military ? 'copied field(s)' : g.step === 'tests' ? 'reading(s) filled in from photos' : 'field(s) copied or read by Claude';
       out.push({ level: 'warn', where, msg: `${n} ${what} not confirmed yet (marked "check me"). Tap › to go through them one by one.`,
         go: { ...g, sel: '.chk.need, ' + g.sel, checks: true }, act: { name: 'confirmsome', label: `✓ Mark these ${n} as checked`, paths } });
     }
@@ -639,6 +708,6 @@
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
     formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
-    earthProblem, insulationProblem, isEarthRow, validate, lintText,
+    earthProblem, insulationProblem, isEarthRow, validate, suggest, lintText,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

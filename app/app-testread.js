@@ -177,6 +177,7 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
   // ---------- view ----------
   const thumb = (p) => (!p ? '' : p.savedId && S.thumbs[p.savedId] ? `<img src="${S.thumbs[p.savedId]}" alt="">` : p.url ? `<img src="${p.url}" alt="">` : '');
   function card() {
+    if (A.mil()) return '';
     const t = tab(); if (!t) return '';
     const key = S.job.id + t.id;
     if (TR.key !== key) { reset(); TR.key = key; }

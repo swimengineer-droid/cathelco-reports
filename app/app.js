@@ -70,8 +70,9 @@
   function save() {
     if (!S.job) return;
     S.job.updated = new Date().toISOString();
+    S.lastDocx = null; // anything changed since: the Word file has to be made again
     clearTimeout(saveT);
-    saveT = setTimeout(() => Store.put('jobs', JSON.parse(JSON.stringify(S.job))), 350);
+    saveT = setTimeout(() => { if (S.job) Store.put('jobs', JSON.parse(JSON.stringify(S.job))); }, 350);
   }
   async function saveNow() { clearTimeout(saveT); if (S.job) await Store.put('jobs', JSON.parse(JSON.stringify(S.job))); }
 
@@ -150,7 +151,25 @@
     })[c.q] || ['Yes', 'No'])),
   ].join('');
 
+  // ---------- icons (drawn, so they match on every phone) ----------
+  const svg = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const ICONS = {
+    '📷': svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/>'),
+    '🖼': svg('<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M4 16l5-5 4 4 2.5-2.5L20 17"/><circle cx="15.5" cy="9" r="1.2"/>'),
+    '✨': svg('<path d="M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>'),
+    '🗑': svg('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.3 10.5v5.5M13.7 10.5v5.5"/>'),
+    '🔎': svg('<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>'),
+    '📤': svg('<path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v6.5h14V13"/>'),
+    '⬇': svg('<path d="M12 4v11M8 11.5l4 3.5 4-3.5M5 19.5h14"/>'),
+  };
+  /** Swap an emoji that starts a button, link or heading for the drawn icon. Text you typed is never touched. */
+  const icons = (h) => h.replace(/(<(?:button|a|h2|b)\b[^>]*>)\s*(📷|🖼|✨|🗑|🔎|📤|⬇)\uFE0F?\s*/gu, (m, tag, e) => tag + ICONS[e]);
+
   // ---------- navigation ----------
+  const mil = () => !!(S.job && S.job.military);
+  /** Claude buttons: only with a key, and never in military mode. */
+  const aiOn = () => !mil() && !!settings().apiKey;
+  const STEP_SHORT = { job: 'Job', signoff: 'On-board', generate: 'Create' };
   const STEP_LABEL = { job: 'Job details', systems: 'Systems', photos: 'Photos', tests: 'Tests', signoff: 'On-board report', text: 'Text', generate: 'Create report' };
   /** Step order: jobs written after the visit start from the on-board report. */
   const stepsFor = (j) => (j && j.mode === 'after' ? ['signoff', 'job', 'systems', 'photos', 'tests', 'text', 'generate'] : ['job', 'systems', 'photos', 'tests', 'signoff', 'text', 'generate']);
@@ -159,6 +178,7 @@
     try { return RC.formatDateRange ? RC.formatDateRange(j.dateStart, j.dateEnd) : [j.dateStart, j.dateEnd].filter(Boolean).join(' to '); } catch (e) { return j.dateStart || ''; }
   }
   function render() {
+    if (window.Military && !window.Military.sync()) return;
     $('#backBtn').hidden = S.view === 'home';
     document.body.dataset.view = S.view;
     const nav = $('#steps'), flow = $('#flow');
@@ -168,7 +188,14 @@
       if (!order.includes(S.step)) S.step = order[0];
       const at = order.indexOf(S.step);
       nav.hidden = false;
-      nav.innerHTML = order.map((k, i) => `<button data-step="${k}" class="${S.step === k ? 'on' : i < at ? 'past' : ''}" ${S.step === k ? 'aria-current="step"' : ''}><i>${i + 1}</i><span>${STEP_LABEL[k]}</span>${k === 'systems' && nUn ? `<b class="badge" title="Details to check">${nUn}</b>` : ''}</button>`).join('');
+      // the rail doubles as progress: a tick on finished steps, amber where a check still needs a look
+      S.job.visited = S.job.visited || {}; S.job.visited[S.step] = true;
+      let todo = {}; try { RC.validate(S.job).forEach((x) => { if (x.level !== 'info' && x.go) todo[x.go.step] = (todo[x.go.step] || 0) + 1; }); } catch (e) { todo = {}; }
+      nav.innerHTML = order.map((k, i) => {
+        const cur = S.step === k, seen = S.job.visited[k] && k !== 'generate', bad = seen && todo[k];
+        const say = cur ? '' : bad ? `, ${todo[k]} to check` : seen ? ', done' : '';
+        return `<button data-step="${k}" class="${cur ? 'on' : seen ? 'past' : ''}${bad && !cur ? ' look' : ''}" ${cur ? 'aria-current="step"' : ''} aria-label="${i + 1}, ${STEP_LABEL[k]}${say}"><i>${!cur && seen ? (bad ? '!' : '✓') : i + 1}</i><span>${STEP_SHORT[k] || STEP_LABEL[k]}</span>${k === 'systems' && nUn ? `<b class="badge" title="Details to check">${nUn}</b>` : ''}</button>`;
+      }).join('');
       const onBtn = nav.querySelector('.on');
       if (onBtn && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = onBtn.offsetLeft - (nav.clientWidth - onBtn.offsetWidth) / 2;
       $('#title').textContent = (S.job.vessel.name || 'New report').toUpperCase();
@@ -183,7 +210,12 @@
     }
     const V = window.Views;
     const fn = S.view === 'job' ? V[S.step] : V[S.view];
-    try { main.innerHTML = DATALISTS + fn(); }
+    try {
+      main.innerHTML = DATALISTS + (mil() ? window.Military.strip() : '') + icons(fn());
+      // never let the browser remember or look up what is typed here
+      main.querySelectorAll('input,textarea').forEach((el) => { el.setAttribute('autocomplete', 'off'); if (mil()) { el.spellcheck = false; el.setAttribute('autocorrect', 'off'); } });
+      const net = $('#net'); net.classList.toggle('mil', mil()); if (window.__net) window.__net();
+    }
     catch (err) {
       console.error(err);
       $('#backBtn').hidden = false;
@@ -212,21 +244,24 @@
     const j = (homeCache.jobs || []).filter((x) => x && x.id);
     const vs = homeCache.vessels || [];
     return `<button class="btn start-btn" data-act="newstart"><span>Start a new report</span><small>On board now, or from the on-board report afterwards</small></button>
-      <section class="card"><h2>Reports</h2><div class="jobs">${j.length ? j.map((x) => `<div class="job">
-        <button class="t" data-act="open" data-id="${x.id}"><b class="vname">${esc(((x.vessel || {}).name || 'Untitled').toUpperCase())}</b>
+      <section class="card"><div class="cardhead"><h2>Reports</h2>${j.length > 5 ? '<input id="findJob" type="search" placeholder="Find a vessel" aria-label="Find a vessel">' : ''}</div><div class="jobs">${j.length ? j.map((x) => `<div class="job" data-find="${esc([(x.vessel || {}).name, (x.vessel || {}).imo, (x.cover || {}).caRef, (x.cover || {}).customer, visitLabel(x)].filter(Boolean).join(' ').toLowerCase())}">
+        <button class="t" data-act="open" data-id="${x.id}"><b class="vname">${esc(((x.vessel || {}).name || 'Untitled').toUpperCase())}${x.military ? '<i class="tag mil">Military</i>' : ''}${x.madeAt ? `<i class="tag ${(x.updated || '') > x.madeAt ? 'chg' : 'ok'}">${(x.updated || '') > x.madeAt ? 'Changed since created' : 'Report created'}</i>` : ''}</b>
           <span>${esc(visitLabel(x))}${x.dateStart ? ', ' + esc(RC.formatDateRange(x.dateStart, x.dateEnd)) : ''}</span>
           <span class="muted">${(x.photos || []).length} photos${(x.cover || {}).caRef ? `, CA ${esc(x.cover.caRef)}` : ''}${x.mode === 'after' ? ', written after the visit' : ''}</span></button>
         <div class="acts"><button class="btn ghost sm" data-act="dupjob" data-id="${x.id}" title="Duplicate for another visit" aria-label="Duplicate">Copy</button><button class="btn red sm" data-act="deljob" data-id="${x.id}" aria-label="Delete report">Delete</button></div></div>`).join('')
-        : '<p class="empty">No reports yet. Start one above – it is saved on this phone as you go.</p>'}</div></section>
+        : '<p class="empty">No reports yet. Start one above. It is saved on this phone as you go.</p>'}</div></section>
       <details class="card"><summary><h2>Vessel records <small>${vs.length}</small></h2></summary>${vs.map((v) => `<div class="job"><div class="t"><b class="vname">${esc((v.name || '').toUpperCase())}</b><span class="muted">${[v.imo && 'IMO ' + esc(v.imo), esc(v.customer || ''), 'updated ' + esc((v.updated || '').slice(0, 10))].filter(Boolean).join(', ')}</span></div><div class="acts"><button class="btn red sm" data-act="delvessel" data-key="${esc(v.key)}">Delete</button></div></div>`).join('') || '<p class="empty">Each vessel’s systems are saved here when you create a report, ready for its next visit.</p>'}</details>`;
   }
   /** New report: when is it being written, and what kind of visit. */
   function viewStart() {
     const m = S.startMode;
     const opt = (mode, title, text) => `<button class="choice ${m === mode ? 'on' : ''}" data-act="newmode" data-mode="${mode}" aria-pressed="${m === mode}"><b>${title}</b><span>${text}</span></button>`;
-    return `<section class="ask"><h2>When are you writing this report?</h2>
+    const ml = !!S.startMil;
+    return `<button type="button" class="milpick" data-mil="start" aria-pressed="${ml}"><span class="sw" aria-hidden="true"></span><span><b>Navy or military vessel</b><small>${ml ? 'Military mode is on: no AI, and the report is stored only on this device.' : 'Turns on military mode: no AI, and the report is stored only on this device.'}</small></span></button>
+      ${ml ? `<details class="card mild"><summary><h2>What military mode does</h2></summary>${window.Military.details()}</details>` : ''}
+      <section class="ask"><h2>When are you writing this report?</h2>
       <div class="choices">${opt('live', 'On board, during the visit', 'Work through it as you go: photos, readings and notes, step by step.')}
-      ${opt('after', 'After the visit', 'Start from the signed on-board service report. Photograph it or upload the PDF and the app fills in what it can.')}</div></section>
+      ${opt('after', 'After the visit', ml ? 'Start from the signed on-board service report: attach it, then type in the details.' : 'Start from the signed on-board service report. Photograph it or upload the PDF and the app fills in what it can.')}</div></section>
       ${m ? `<section class="ask" id="visitPick"><h2>What kind of visit ${m === 'after' ? 'was' : 'is'} it?</h2>
       <div class="visits">${D.VISITS.map((v) => `<button class="visit" data-act="newjob" data-visit="${v.key}" data-type="${v.type}" data-mode="${m}"><b>${esc(v.label)}</b><span>${esc(v.hint)}</span></button>`).join('')}</div></section>` : ''}`;
   }
@@ -237,43 +272,48 @@
     return `<div class="card"><h2>Engineer</h2><label class="f"><span>Name on reports</span><input data-s="engineer" value="${esc(s.engineer || '')}"></label>
       <label class="f"><span>Default "leave ICCP off" period (weeks)</span><input data-s="recWeeks" inputmode="numeric" value="${esc(s.recWeeks || 4)}"></label></div>
       <div class="card"><h2>Claude API (optional)</h2>
-      <p class="muted">Used only for reading the sign-off sheet and polishing text, when you have signal. The key is stored on this phone only. Everything else works without it.</p>
+      <p class="muted">Used for reading rating plates, test photos and the on-board report, and for polishing text, when you have signal. What you ask it to read is sent to Anthropic’s Claude service. The key is stored on this phone only. Everything else works without it, and it is never used in military mode.</p>
       <label class="f"><span>API key</span><input data-s="apiKey" type="password" autocomplete="off" value="${esc(s.apiKey || '')}" placeholder="sk-ant-..."></label>
       <label class="f"><span>Model</span><input data-s="model" value="${esc(s.model || 'claude-sonnet-5-5')}"></label>
       <button class="btn blue" data-act="testkey">Test connection</button></div>
-      <div class="card"><h2>Backup</h2><p class="muted">Exports all jobs, vessel records and photos into one .json file (share it to Drive or your PC). Import restores it.</p>
+      <details class="card"><summary><h2>Military mode</h2></summary><p>Turn it on when you start a report, or on the Job page of a report you have open.</p>${window.Military.details()}</details>
+      <div class="card"><h2>Backup</h2><p class="muted">Exports your reports, vessel records and photos into one .json file (share it to Drive or your PC). Import restores it. Military reports are never included.</p>
       <div class="btns"><button class="btn" data-act="export">Export backup</button><button class="btn ghost" data-act="import">Import backup</button><button class="btn ghost" data-act="sample">Load Holmes sample job</button></div>
       <p class="muted" id="storageInfo"></p></div>
       <div class="card"><h2>About</h2><p class="muted">Cathelco Service Reports <b>version ${esc(window.APP_VERSION)}</b> · works offline · reports are built on the phone.</p><button class="btn ghost" data-act="checkupdate">Check for updates</button></div>`;
   }
 
   // ---------- JOB step ----------
+  /** Customers and places from earlier reports, offered as you type (never taken from military reports). */
+  const past = (k) => [...new Set((homeCache.jobs || []).filter((x) => x && !x.military).map((x) => String((x.cover || {})[k] || '').trim()).filter(Boolean))].slice(0, 40);
   function stepJob() {
     const j = S.job;
     const vp = j.vesselPhotoId && S.thumbs[j.vesselPhotoId];
     const vf = j.vessel.imo ? `https://www.vesselfinder.com/vessels/details/${encodeURIComponent(j.vessel.imo)}` : `https://www.vesselfinder.com/vessels?name=${encodeURIComponent(j.vessel.name || '')}`;
     const cur = j.visit || j.type;
     return `<div class="card"><h2>Visit</h2><label class="f"><span>Kind of visit</span><select id="visitSel" data-act-change="setvisit">${D.VISITS.map((v) => `<option value="${v.key}" ${v.key === cur ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
-      <div class="systems-pick"><span>Systems on board</span><label class="tick"><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''}> ICCP</label><label class="tick"><input type="checkbox" data-bc="include.mgps" ${j.include.mgps ? 'checked' : ''}> MGPS</label></div></div>
+      <div class="systems-pick"><span>Systems on board</span><label class="tick"><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''}> ICCP</label><label class="tick"><input type="checkbox" data-bc="include.mgps" ${j.include.mgps ? 'checked' : ''}> MGPS</label></div>
+      ${mil() ? '' : '<label class="tick milrow"><input type="checkbox" id="milTick"><span><b>Navy or military vessel</b><small>Turns on military mode: no AI, and the report is stored only on this device.</small></span></label>'}</div>
       <div class="card"><h2>Vessel</h2><div class="row">${inp('vessel.name', { label: 'Vessel name', list: 'dl-vessels' })}${inp('vessel.imo', { label: 'IMO', mode: 'numeric' })}</div>
       <datalist id="dl-vessels">${(homeCache.vessels || []).map((v) => `<option value="${esc(v.name)}">`).join('')}</datalist>
       <div id="vesselMatch">${vesselMatchHtml()}</div></div>
+      ${opts('dl-customers', past('customer'))}${opts('dl-places', past('location'))}
       <div class="card"><h2>Attendance</h2><div class="row"><label class="f"><span>First day</span><input type="date" data-b="dateStart" value="${esc(j.dateStart)}"></label><label class="f"><span>Last day</span><input type="date" data-b="dateEnd" value="${esc(j.dateEnd)}"></label></div>
       <p class="muted">Report shows: <b id="dateText">${esc(RC.formatDateRange(j.dateStart, j.dateEnd)) || '–'}</b> (${RC.daysInclusive(j.dateStart, j.dateEnd) || 0} day(s))</p>
-      <div class="row">${inp('cover.customer', { label: 'Customer' })}${inp('cover.systems', { label: 'Systems', ph: 'ICCP and MGPS' })}</div>
-      <div class="row">${inp('cover.location', { label: 'Location (yard, port, country)' })}${inp('cover.attendanceType', { label: 'Attendance type', list: 'dl-att' })}</div>
+      <div class="row">${inp('cover.customer', { label: 'Customer', list: 'dl-customers' })}${inp('cover.systems', { label: 'Systems', ph: 'ICCP and MGPS' })}</div>
+      <div class="row">${inp('cover.location', { label: 'Location (yard, port, country)', list: 'dl-places' })}${inp('cover.attendanceType', { label: 'Attendance type', list: 'dl-att' })}</div>
       <div class="row">${inp('cover.yourRef', { label: 'Your reference (PO no.)' })}${inp('cover.caRef', { label: 'CA reference', mode: 'numeric' })}</div>
       <div class="row">${inp('cover.engineer', { label: 'Engineer' })}${inp('subtitle', { label: 'Cover subtitle (optional override)', ph: 'e.g. DRY DOCK ATTENDANCE · ICCP AND MGPS' })}</div></div>
       <div class="card"><h2>Vessel photo (cover)</h2>${vp ? `<img class="cover-photo" src="${vp}">` : '<p class="muted">No vessel photo yet.</p>'}
       <div class="btns"><button class="btn" data-act="cam" data-sec="vessel">📷 Take photo</button><button class="btn ghost" data-act="gal" data-sec="vessel">🖼 Choose / upload</button>${vp ? '<button class="btn red sm" data-act="delvphoto">Remove</button>' : ''}
-      <a class="btn ghost" href="${vf}" target="_blank" rel="noopener">🔎 Find on VesselFinder</a></div>
-      <p class="muted">Automatic download isn't possible: vessel-tracking sites don't offer a free photo API, their terms forbid automated copying, and the photos belong to their photographers. Use your own photo, or save one you're allowed to use and upload it here.</p></div>`;
+      ${mil() ? '' : `<a class="btn ghost" href="${vf}" target="_blank" rel="noopener">🔎 Find on VesselFinder</a>`}</div>
+      <p class="muted">${mil() ? 'Take it with the app’s camera to keep it out of the gallery. Check the ship is happy to be photographed.' : 'Use your own photo, or one you’re allowed to use. Photos on vessel-tracking sites belong to their photographers.'}</p></div>`;
   }
   function vesselKey(v) { return (v.imo && String(v.imo).trim()) || String(v.name || '').trim().toUpperCase(); }
   function vesselMatchHtml() {
     const v = S.job.vessel;
     const m = homeCache.vessels.find((r) => (v.imo && r.imo === String(v.imo).trim()) || (v.name && r.name.toUpperCase() === v.name.trim().toUpperCase()));
-    if (!m) return v.name ? '<p class="muted">New vessel – its systems will be saved to a vessel record when you generate the report.</p>' : '';
+    if (!m) return v.name && !mil() ? '<p class="muted">New vessel. Its systems will be saved to a vessel record when you create the report.</p>' : '';
     return `<div class="warn info"><b>${esc(m.name)}</b> has a saved record (${esc((m.updated || '').slice(0, 10))}). <button class="btn sm blue" data-act="loadvessel" data-key="${esc(m.key)}">Copy system details</button><br><span class="muted">Copied fields are marked "check me" until you confirm them.</span></div>`;
   }
 
@@ -289,5 +329,5 @@
   }
 
   window.Views = Object.assign(window.Views || {}, { home: viewHome, start: viewStart, settings: viewSettings, job: stepJob, systems: stepSystems });
-  window.__app = { S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
+  window.__app = { mil, aiOn, icons, S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
 })();

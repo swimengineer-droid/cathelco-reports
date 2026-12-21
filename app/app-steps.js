@@ -1,4 +1,4 @@
-/* Cathelco Service Report app — Photos, Tests, Sign-off, Text and Generate steps. */
+/* Service Report app — Photos, Tests, Sign-off, Text and Generate steps. */
 (function () {
   const A = window.__app;
   const { S, esc, inp, uin, delBtn, getP } = A;

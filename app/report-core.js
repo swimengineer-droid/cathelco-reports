@@ -539,16 +539,19 @@
     });
     return { conclusion: con, recommendations: rec };
   }
+  const REF = () => (g.Brand ? g.Brand.ref() : 'Job reference');
   function validate(job) {
     const out = [];
     const t = job.tests || {};
     const v = job.vessel || {};
     if (!v.name) out.push({ level: 'error', where: 'Job', msg: 'Vessel name missing', go: goTo('vessel.name') });
     if (v.imo && !/^\d{7}$/.test(String(v.imo).trim())) out.push({ level: 'warn', where: 'Job', msg: `IMO "${v.imo}" is not 7 digits`, go: goTo('vessel.imo') });
+    if (!String((job.cover || {}).engineer || '').trim()) out.push({ level: 'warn', where: 'Job', msg: 'Engineer’s name missing', go: goTo('cover.engineer') });
+    if (g.Brand && !g.Brand.isSet()) out.push({ level: 'info', where: 'Header and footer', msg: 'No company logo or footer set. Add them in Settings (the cog)' });
     if (!job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'Attendance dates missing', go: goTo('dateStart') });
     if (job.dateEnd && job.dateStart && job.dateEnd < job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'End date is before start date', go: goTo('dateEnd') });
-    if (!(job.cover || {}).caRef) out.push({ level: 'warn', where: 'Job', msg: 'CA reference missing', go: goTo('cover.caRef') });
-    for (const [k, lab] of [['caRef', 'CA reference'], ['yourRef', 'Your reference']]) if (/^\s*(tbc|tba|tbd|\?+|n\/?a)\s*$/i.test((job.cover || {})[k] || '')) out.push({ level: 'warn', where: 'Job', msg: `${lab} is still "${job.cover[k]}"`, go: goTo('cover.' + k) });
+    if (!(job.cover || {}).caRef) out.push({ level: 'warn', where: 'Job', msg: `${REF()} missing`, go: goTo('cover.caRef') });
+    for (const [k, lab] of [['caRef', REF()], ['yourRef', 'Your reference']]) if (/^\s*(tbc|tba|tbd|\?+|n\/?a)\s*$/i.test((job.cover || {})[k] || '')) out.push({ level: 'warn', where: 'Job', msg: `${lab} is still "${job.cover[k]}"`, go: goTo('cover.' + k) });
     if (!String((job.cover || {}).customer || '').trim()) out.push({ level: 'warn', where: 'Job', msg: 'Customer missing (the cover has no Customer row)', go: goTo('cover.customer') });
     const seen = {};
     for (const [k, val] of Object.entries(job.text || {})) for (const line of String(val || '').split(/\r?\n/)) {
@@ -607,7 +610,7 @@
       else if (nums.length > 1 && !nums.includes(b.getUTCDate())) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off attendance dates "${so.attendanceDates}" do not include the end day ${b.getUTCDate()}`, go: goTo('signoff.attendanceDates') });
     }
     if (so.vessel && v.name && so.vessel.trim().toUpperCase() !== v.name.trim().toUpperCase()) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off vessel "${so.vessel}" differs from job vessel "${v.name}"`, go: goTo('signoff.vessel') });
-    if (so.caRef && job.cover?.caRef && so.caRef.replace(/\D/g, '') !== String(job.cover.caRef).replace(/\D/g, '')) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off CA ref "${so.caRef}" differs from job CA ref "${job.cover.caRef}"`, go: goTo('signoff.caRef') });
+    if (so.caRef && job.cover?.caRef && so.caRef.replace(/\D/g, '') !== String(job.cover.caRef).replace(/\D/g, '')) out.push({ level: 'warn', where: 'Sign-off', msg: `Sign-off reference "${so.caRef}" differs from the report’s "${job.cover.caRef}"`, go: goTo('signoff.caRef') });
 
     // Per-unit ICCP tests (unit 1 lives in job.tests, further units in job.tests.more)
     const iccpUnits = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];

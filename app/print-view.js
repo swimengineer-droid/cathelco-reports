@@ -4,14 +4,12 @@
   const rich = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b class="nv">$1</b>').replace(/([\w.+-]+@[\w-]+\.[\w.]+)/g, '<b class="nv">$1</b>');
 
   const CSS = `
-  @page{size:A4;margin:8mm 0 6mm 0;@bottom-right{content:counter(page);color:#3E8ED0;font:10pt Arial;margin-right:12mm}}
+  @page{size:A4;margin:8mm 0 7mm 0;@bottom-right{content:counter(page);color:#3E8ED0;font:10pt Arial;margin-right:12mm}}
   #print,#print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #print{font:10pt/1.32 Arial,Helvetica,sans-serif;color:#1E2633}
   #print table.page{width:100%;border-collapse:collapse}
-  #print table.page>thead td{height:21.5mm;vertical-align:top;padding:2.3mm 0 0 5.4mm}
-  #print table.page>thead img{width:44mm;height:auto;display:block} /* trimmed logo, same size and place as the Word header */
-  #print table.page>tfoot td{height:24mm;text-align:center;vertical-align:bottom}
-  #print table.page>tfoot img{width:118mm}
+  #print table.page>thead td{vertical-align:top;padding:2.3mm 0 0}
+  #print table.page>tfoot td{vertical-align:bottom;padding:0}
   #print .body{padding:0 25.4mm}
   #print h1{font-size:14pt;color:#0B2A5B;border-bottom:1pt solid #3E8ED0;padding-bottom:2pt;margin:12pt 0 8pt;break-after:avoid}
   #print h2{font-size:11pt;color:#3E8ED0;margin:10pt 0 5pt;break-after:avoid}
@@ -126,7 +124,7 @@
     const att = String(cov.attendanceType || '').trim();
     const subtitle = job.subtitle || (job.type === 'INS' ? `SERVICE ATTENDANCE  ·  ${sysTitle} ${att && !/^service/i.test(att) ? att : 'INSPECTION'}` : `${typeTitle}  ·  ${sysTitle}`);
     o += `<p class="title">SERVICE REPORT</p><p class="sub">${esc(subtitle.toUpperCase())}</p>`;
-    o += kv(null, [['Vessel', String((job.vessel || {}).name || '').toUpperCase()], ['Customer', cov.customer], ['Systems', R.coverSystems(job)], ['Engineer', cov.engineer], ['Date of visit', R.formatDateRange(job.dateStart, job.dateEnd)], ['Location', cov.location], ['Attendance type', cov.attendanceType], ['Your reference', cov.yourRef], ['CA reference', cov.caRef]].filter(([, v]) => v && String(v).trim()));
+    o += kv(null, [['Vessel', String((job.vessel || {}).name || '').toUpperCase()], ['Customer', cov.customer], ['Systems', R.coverSystems(job)], ['Engineer', cov.engineer], ['Date of visit', R.formatDateRange(job.dateStart, job.dateEnd)], ['Location', cov.location], ['Attendance type', cov.attendanceType], ['Your reference', cov.yourRef], [g.Brand.ref(), cov.caRef]].filter(([, v]) => v && String(v).trim()));
     if (job.vesselPhotoId && urls[job.vesselPhotoId]) o += `<div class="cover-img"><img src="${urls[job.vesselPhotoId].url}"></div>`;
 
     const keep = (html) => { const i = html.indexOf('</table>'); return i < 0 ? html : `<div class="keep">${html.slice(0, i + 8)}</div>${html.slice(i + 8)}`; };
@@ -212,7 +210,7 @@
       if (!split) o += blocks(TX('mgpsTesting', 0));
     };
     const spares = () => { const sp = (job.spares || []).filter((r) => r[1]); if (sp.length && ON('spares')) o += h1('Spares Used') + dt('SPARES USED', ['Qty', 'Description'], sp); };
-    const closing = (pb) => { o += (ON('conclusion') ? h1('Conclusion', pb) + blocks(t.conclusion, { list: true }) : '') + (ON('recommendations') ? h1('Recommendations', pb && !ON('conclusion')) + blocks(t.recommendations, { list: true }) : '') + `<p style="margin-top:8pt">Please contact <b class="nv">service@cathelco.com</b> for any further spares or service.</p>`; };
+    const closing = (pb) => { o += (ON('conclusion') ? h1('Conclusion', pb) + blocks(t.conclusion, { list: true }) : '') + (ON('recommendations') ? h1('Recommendations', pb && !ON('conclusion')) + blocks(t.recommendations, { list: true }) : '') + `${g.Brand.get().contact.trim() ? `<p>Please contact ${rich(g.Brand.get().contact.trim())} for any further spares or service.</p>` : ''}`; };
 
     if (ON('purpose')) o += h1('Purpose of Attendance', true) + blocks(t.purpose);
     if (job.type === 'DD') {
@@ -312,7 +310,8 @@
         o += `<table class="idx">${rows}</table>`;
       }
     }
-    return `<style>${CSS}</style><table class="page"><thead><tr><td><img src="logo-h.png" alt="Cathelco"></td></tr></thead><tfoot><tr><td><img src="footer.png" alt=""></td></tr></tfoot><tbody><tr><td><div class="body">${o}</div></td></tr></tbody></table>`;
+    const G = g.Brand.geom();
+    return `<style>${CSS}</style><table class="page"><thead><tr><td style="height:${G.top - 8}mm">${g.Brand.headHtml()}</td></tr></thead><tfoot><tr><td style="height:${G.foot}mm">${g.Brand.footHtml()}</td></tr></tfoot><tbody><tr><td><div class="body">${o}</div></td></tr></tbody></table>`;
   }
 
   g.PrintView = { html };

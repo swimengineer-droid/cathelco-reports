@@ -1,0 +1,156 @@
+{
+ "id": "sample",
+ "type": "DD",
+ "status": "draft",
+ "vessel": {
+  "name": "MV EXAMPLE",
+  "imo": ""
+ },
+ "dateStart": "2026-12-03",
+ "dateEnd": "2026-12-05",
+ "cover": {
+  "customer": "Example Shipping",
+  "systems": "ICCP and MGPS",
+  "engineer": "A. Engineer",
+  "location": "Example Yard",
+  "attendanceType": "Installation and inspection",
+  "yourRef": "PO-0001",
+  "caRef": "00001"
+ },
+ "include": {
+  "iccp": true,
+  "mgps": true
+ },
+ "iccpUnits": [
+  {
+   "title": "ICCP UNIT 1",
+   "fields": [
+    [
+     "Manufacturer",
+     "Example Marine"
+    ],
+    [
+     "Panel location",
+     "Engine room"
+    ],
+    [
+     "Serial no.",
+     "00000-1/REV"
+    ],
+    [
+     "Dated",
+     "August 2019"
+    ],
+    [
+     "Input",
+     "440 V, 60 Hz, 3 ph"
+    ],
+    [
+     "Output",
+     "24 V, 300 A"
+    ]
+   ]
+  }
+ ],
+ "hullEquipment": [
+  [
+   "Anode 1 – 2",
+   "Large disc",
+   "150 A"
+  ],
+  [
+   "Reference electrode 1 – 2",
+   "Push-in",
+   "Zinc"
+  ]
+ ],
+ "ancillary": [],
+ "mgpsUnits": [
+  {
+   "title": "MGPS UNIT 1",
+   "fields": [
+    [
+     "Panel location",
+     "Main engine"
+    ],
+    [
+     "Input",
+     "220 V, 1 ph"
+    ],
+    [
+     "Panel type",
+     "RS/2Q/4W/SM"
+    ],
+    [
+     "Serial no.",
+     "00000-1"
+    ]
+   ]
+  }
+ ],
+ "mgpsAnodes": [
+  [
+   "MG 1 – 2",
+   "Copper"
+  ],
+  [
+   "TC 1 – 2",
+   "Aluminium"
+  ]
+ ],
+ "spares": [],
+ "text": {
+  "purpose": "The vessel entered dry dock for periodic maintenance and repairs. The purpose of this attendance was to:\n- Inspect all relevant areas of the ICCP system, including the hull equipment and cofferdams.\n- Replace the ICCP hull equipment (2 × disc anodes and 2 × reference cells) and connect the cables.\n- Test and inspect the control unit, including undocking resistance checks of all hull equipment.\n- Inspect the MGPS anodes and control unit.\n- Report all findings.",
+  "findings": "On arrival, I was introduced to the Chief Engineer, who reported no issues or alarms with either system.\nAfter reviewing all logs and manuals, I was shown around the vessel to the relevant locations. My initial summary of each system is below.",
+  "findingsIccp": "- The starboard anode was found coated in marine growth, and a blown fuse was found on the starboard anode circuit in the control unit. This is a clear indication that this anode has not been outputting current for some time.\n- The port anode was in good condition.\n- The reference cells showed minimal pitting and wear.\nAs spares were readily available, it was decided that all ICCP hull equipment would be replaced.",
+  "findingsMgps": "- All MGPS anodes have ample life remaining and are to be replaced by the crew in service when required.\n- The MGPS control unit front door lock is damaged / missing, causing the door to sit open.",
+  "iccpDesc": "",
+  "dockBottom": "A dock bottom inspection was carried out to assess the physical condition of the hull equipment.",
+  "dockBottomNote": "All ICCP hull equipment (2 × disc anodes and 2 × reference cells) to be replaced.",
+  "replacement": "All hull equipment was replaced in accordance with the manufacturer’s specifications.",
+  "cofferdams": "",
+  "undocking": "All anode and reference electrode cables showed a good resistance value, indicating that none of the equipment is grounded.",
+  "mgpsDesc": "- The main engine anodes are strainer-mounted and are changed by the crew in service as and when required.\n- The expected life span of these anodes is 2 years, depending on use. Please observe the “in use / out of use” settings stated in the manual for maximum life span.",
+  "mgpsInspection": "",
+  "conclusion": "- The starboard ICCP anode had not been outputting current due to a blown fuse, and was coated in marine growth. The fuse has been replaced.\n- All ICCP hull equipment replaced (2 × disc anodes and 2 × reference cells), and cables connected.\n- Undocking electrical checks carried out on all new hull equipment.\n- New cofferdam gaskets to be produced by the crew; the ETO will close the cofferdam lids once they are installed.\n- All MGPS anodes have ample life remaining.\n- The MGPS control unit front door lock is damaged, causing the door to sit open.",
+  "recommendations": "- Leave the ICCP system switched off for 4 weeks after undocking to allow the hull to depolarise and the paint systems to fully cure. After this period, it is recommended that we attend to commission and calibrate the system.\n- The crew is to produce new gaskets for the hull equipment cofferdams, and the ETO is to close the cofferdam lids once the gaskets are installed.\n- MGPS anodes are to be replaced in service when required. The vessel is advised to take on spare nylon housings.\n- Repair the damaged lock on the MGPS control unit front door.\n- Always refer to the system manuals before operating the systems."
+ },
+ "tests": {
+  "undocking": [
+   {
+    "group": "AFT",
+    "rows": [
+     {
+      "no": "Anode 1",
+      "type": "Disc",
+      "value": "O.L."
+     },
+     {
+      "no": "Anode 2",
+      "type": "Disc",
+      "value": "O.L."
+     },
+     {
+      "no": "Reference electrode 1",
+      "type": "Zinc",
+      "value": "O.L."
+     },
+     {
+      "no": "Reference electrode 2",
+      "type": "Zinc",
+      "value": "O.L."
+     },
+     {
+      "no": "Enclosure earths",
+      "type": "N/A",
+      "value": "< 0.2"
+     }
+    ]
+   }
+  ]
+ },
+ "photos": [],
+ "vesselPhotoId": null,
+ "signoff": {},
+ "unconfirmed": []
+}

@@ -1,6 +1,6 @@
 /* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
 (function (g) {
-  g.APP_VERSION = '3.1.0';
+  g.APP_VERSION = '4.0.0';
   const N = '–';
 
   const JOB_TYPES = {
@@ -248,10 +248,10 @@
       vessel: { name: '', imo: '' },
       dateStart: new Date().toISOString().slice(0, 10),
       dateEnd: '',
-      cover: { customer: '', systems: 'ICCP and MGPS', engineer: settings.engineer || 'Sam Weatherall', location: '', attendanceType: visit ? visit.attendance : JOB_TYPES[type].attendance, yourRef: '', caRef: '' },
+      cover: { customer: '', systems: 'ICCP and MGPS', engineer: settings.engineer || '', location: '', attendanceType: visit ? visit.attendance : JOB_TYPES[type].attendance, yourRef: '', caRef: '' },
       visit: visit ? visit.key : type, mode: mode || 'live',
       include: inc,
-      iccpUnits: [{ title: 'ICCP UNIT 1', fields: [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']], hull: newHull() }],
+      iccpUnits: [{ title: 'ICCP UNIT 1', fields: [['Manufacturer', g.Brand ? g.Brand.get().maker : ''], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']], hull: newHull() }],
       hullEquipment: [],
       ancillary: [],
       mgpsUnits: [{ title: 'MGPS UNIT 1', fields: [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']], anodes: newAnodes() }],
@@ -269,7 +269,7 @@
   const SIGNOFF_FIELDS = [
     ['customer', 'Customer'], ['vessel', 'Vessel'], ['imo', 'IMO number'], ['yard', 'Yard / address'], ['system', 'System'], ['date', 'Date'],
     ['dateStart', 'First day of attendance (YYYY-MM-DD)'], ['dateEnd', 'Last day of attendance (YYYY-MM-DD)'],
-    ['poNo', 'PO no.'], ['caRef', 'Cathelco CA ref'], ['attendanceTicks', 'Attendance type (ticked)'],
+    ['poNo', 'PO no.'], ['caRef', 'Our job reference'], ['attendanceTicks', 'Attendance type (ticked)'],
     ['workUndertaken', 'Work undertaken', true], ['comments', 'Comments / recommendations', true], ['spares', 'Spares used', true],
     ['days', 'No. of days'], ['attendanceDates', 'Attendance dates'], ['customerName', 'Customer name'], ['customerRank', 'Rank'],
   ];

@@ -1,4 +1,4 @@
-/* Cathelco Service Report app — UI. */
+/* Service Report app — UI. */
 (function () {
   const { Store, savePhoto, rotatePhoto, photoBytes } = AppStore;
   const D = AppData, RC = ReportCore;
@@ -10,7 +10,7 @@
   const S = { view: 'home', job: null, step: 'job', thumbs: {}, pending: null, lastDocx: null, polishPrev: {}, signoffProposals: null };
   const settings = () => AppStore.settings();
   const saveSettings = (s) => { const x = { ...s }; if (x.apis) { delete x.apiKey; delete x.model; } localStorage.setItem('cr-settings', JSON.stringify(x)); };
-  if (!settings().engineer) saveSettings({ engineer: 'Sam Weatherall', recWeeks: 4, ...settings() });
+  if (!settings().recWeeks) saveSettings({ ...settings(), recWeeks: 4 });
 
   // ---------- path helpers ----------
   function getP(o, p) { return p.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
@@ -120,11 +120,11 @@
   const opts = (id, xs) => `<datalist id="${id}">${xs.map((x) => `<option>${esc(x)}`).join('')}</datalist>`;
   /** Suggestions for each kind of field, so every drop-down fits the box it belongs to. */
   const DATALISTS = [
-    opts('dl-iccp-manufacturer', ['Cathelco']),
+    opts('dl-iccp-manufacturer', []),
     opts('dl-iccp-panellocation', ['Engine room', 'Engine control room (ECR)', 'Steering gear room', 'Aft thruster room', 'Bow thruster room', 'Switchboard room']),
     opts('dl-iccp-input', ['440 V, 60 Hz, 3 ph', '400 V, 50 Hz, 3 ph', '380 V, 50 Hz, 3 ph', '230 V, 60 Hz, 1 ph', '220 V, 60 Hz, 1 ph']),
     opts('dl-iccp-output', ['24 V, 150 A', '24 V, 200 A', '24 V, 300 A', '12 V, 100 A', '12 V, 150 A']),
-    opts('dl-mgps-manufacturer', ['Cathelco']),
+    opts('dl-mgps-manufacturer', []),
     opts('dl-mgps-panellocation', ['Engine room', 'Engine control room (ECR)', 'Next to the sea chest', 'Pump room', 'Steering gear room']),
     opts('dl-mgps-input', ['220 V, 60 Hz, 1 ph', '230 V, 50 Hz, 1 ph', '110 V, 60 Hz, 1 ph', '440 V, 60 Hz, 3 ph']),
     opts('dl-mgps-output', ['12 V, 2 A', '12 V, 4 A', '24 V, 2 A', '24 V, 4 A']),
@@ -143,7 +143,7 @@
     opts('dl-att', D.ATTENDANCE_OPTIONS),
     // system checklist: each question gets answers that fit it
     ...RC.CHECKLIST.map((c, i) => opts('dl-cl-' + i, ({
-      'System manufacturer': ['Cathelco'],
+      'System manufacturer': [],
       'System size': ['150 A', '200 A', '300 A', '400 A', '600 A'],
       'System set point': ['200 mV', '220 mV', '250 mV', '−850 mV', '−900 mV'],
       'Type of reference cell': ['Zinc', 'Silver / silver chloride'],
@@ -209,7 +209,7 @@
     } else {
       nav.hidden = true; flow.hidden = true;
       $('#title').textContent = S.view === 'settings' ? 'Settings' : S.view === 'start' ? 'New report' : 'Service reports';
-      $('#kicker').textContent = S.view === 'home' ? 'Cathelco ICCP and MGPS' : '';
+      $('#kicker').textContent = S.view === 'home' ? Brand.get().company || 'ICCP and MGPS' : '';
     }
     const V = window.Views;
     const fn = S.view === 'job' ? V[S.step] : V[S.view];
@@ -246,11 +246,11 @@
   function viewHome() {
     const j = (homeCache.jobs || []).filter((x) => x && x.id);
     const vs = homeCache.vessels || [];
-    return `<button class="btn start-btn" data-act="newstart"><span>Start a new report</span><small>On board now, or from the on-board report afterwards</small></button>
+    return `${window.BrandSettings.nudge()}<button class="btn start-btn" data-act="newstart"><span>Start a new report</span><small>On board now, or from the on-board report afterwards</small></button>
       <section class="card"><div class="cardhead"><h2>Reports</h2>${j.length > 5 ? '<input id="findJob" type="search" placeholder="Find a vessel" aria-label="Find a vessel">' : ''}</div><div class="jobs">${j.length ? j.map((x) => `<div class="job" data-find="${esc([(x.vessel || {}).name, (x.vessel || {}).imo, (x.cover || {}).caRef, (x.cover || {}).customer, visitLabel(x)].filter(Boolean).join(' ').toLowerCase())}">
         <button class="t" data-act="open" data-id="${x.id}"><b class="vname">${esc(((x.vessel || {}).name || 'Untitled').toUpperCase())}${x.military ? '<i class="tag mil">Military</i>' : ''}${x.madeAt ? `<i class="tag ${(x.updated || '') > x.madeAt ? 'chg' : 'ok'}">${(x.updated || '') > x.madeAt ? 'Changed since created' : 'Report created'}</i>` : ''}</b>
           <span>${esc(visitLabel(x))}${x.dateStart ? ', ' + esc(RC.formatDateRange(x.dateStart, x.dateEnd)) : ''}</span>
-          <span class="muted">${(x.photos || []).length} photos${(x.cover || {}).caRef ? `, CA ${esc(x.cover.caRef)}` : ''}${x.mode === 'after' ? ', written after the visit' : ''}</span></button>
+          <span class="muted">${(x.photos || []).length} photos${(x.cover || {}).caRef ? `, ${esc(Brand.ref())} ${esc(x.cover.caRef)}` : ''}${x.mode === 'after' ? ', written after the visit' : ''}</span></button>
         <div class="acts"><button class="btn ghost sm" data-act="dupjob" data-id="${x.id}" title="Duplicate for another visit" aria-label="Duplicate">Copy</button><button class="btn red sm" data-act="deljob" data-id="${x.id}" aria-label="Delete report">Delete</button></div></div>`).join('')
         : '<p class="empty">No reports yet. Start one above. It is saved on this phone as you go.</p>'}</div></section>
       <details class="card"><summary><h2>Vessel records <small>${vs.length}</small></h2></summary>${vs.map((v) => `<div class="job"><div class="t"><b class="vname">${esc((v.name || '').toUpperCase())}</b><span class="muted">${[v.imo && 'IMO ' + esc(v.imo), esc(v.customer || ''), 'updated ' + esc((v.updated || '').slice(0, 10))].filter(Boolean).join(', ')}</span></div><div class="acts"><button class="btn red sm" data-act="delvessel" data-key="${esc(v.key)}">Delete</button></div></div>`).join('') || '<p class="empty">Each vessel’s systems are saved here when you create a report, ready for its next visit.</p>'}</details>`;
@@ -274,12 +274,13 @@
     const s = settings();
     return `<div class="card"><h2>Engineer</h2><label class="f"><span>Name on reports</span><input data-s="engineer" value="${esc(s.engineer || '')}"></label>
       <label class="f"><span>Default "leave ICCP off" period (weeks)</span><input data-s="recWeeks" inputmode="numeric" value="${esc(s.recWeeks || 4)}"></label></div>
+      ${window.BrandSettings.card()}
       ${window.AISettings.card()}
       <details class="card"><summary><h2>Military mode</h2></summary><p>Turn it on when you start a report, or on the Job page of a report you have open.</p>${window.Military.details()}</details>
       <div class="card"><h2>Backup</h2><p class="muted">Exports your reports, vessel records and photos into one .json file (share it to Drive or your PC). Import restores it. Military reports are never included.</p>
-      <div class="btns"><button class="btn" data-act="export">Export backup</button><button class="btn ghost" data-act="import">Import backup</button><button class="btn ghost" data-act="sample">Load Holmes sample job</button></div>
+      <div class="btns"><button class="btn" data-act="export">Export backup</button><button class="btn ghost" data-act="import">Import backup</button><button class="btn ghost" data-act="sample">Load a sample report</button></div>
       <p class="muted" id="storageInfo"></p></div>
-      <div class="card"><h2>About</h2><p class="muted">Cathelco Service Reports <b>version ${esc(window.APP_VERSION)}</b> · works offline · reports are built on the phone.</p><button class="btn ghost" data-act="checkupdate">Check for updates</button></div>`;
+      <div class="card"><h2>About</h2><p class="muted">ICCP and MGPS Service Reports <b>version ${esc(window.APP_VERSION)}</b> · works offline · reports are built on the phone.</p><button class="btn ghost" data-act="checkupdate">Check for updates</button></div>`;
   }
 
   // ---------- JOB step ----------
@@ -301,7 +302,7 @@
       <p class="muted">Report shows: <b id="dateText">${esc(RC.formatDateRange(j.dateStart, j.dateEnd)) || '–'}</b> (${RC.daysInclusive(j.dateStart, j.dateEnd) || 0} day(s))</p>
       <div class="row">${inp('cover.customer', { label: 'Customer', list: 'dl-customers' })}${inp('cover.systems', { label: 'Systems', ph: 'ICCP and MGPS' })}</div>
       <div class="row">${inp('cover.location', { label: 'Location (yard, port, country)', list: 'dl-places' })}${inp('cover.attendanceType', { label: 'Attendance type', list: 'dl-att' })}</div>
-      <div class="row">${inp('cover.yourRef', { label: 'Your reference (PO no.)' })}${inp('cover.caRef', { label: 'CA reference', mode: 'numeric' })}</div>
+      <div class="row">${inp('cover.yourRef', { label: 'Your reference (PO no.)' })}${inp('cover.caRef', { label: Brand.ref() })}</div>
       <div class="row">${inp('cover.engineer', { label: 'Engineer' })}${inp('subtitle', { label: 'Cover subtitle (optional override)', ph: 'e.g. DRY DOCK ATTENDANCE · ICCP AND MGPS' })}</div></div>
       <div class="card"><h2>Vessel photo (cover)</h2>${vp ? `<img class="cover-photo" src="${vp}">` : '<p class="muted">No vessel photo yet.</p>'}
       <div class="btns"><button class="btn" data-act="cam" data-sec="vessel">📷 Take photo</button><button class="btn ghost" data-act="gal" data-sec="vessel">🖼 Choose / upload</button>${vp ? '<button class="btn red sm" data-act="delvphoto">Remove</button>' : ''}

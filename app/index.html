@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self'; connect-src 'self' https:; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0C2340">
-<title>Cathelco Service Reports</title>
+<title>Service Reports</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -246,10 +246,10 @@ h2 .ic{width:24px;height:24px;vertical-align:-4px;margin-right:8px;color:var(--s
 #pvo .pvs{background:#fff;width:794px;height:1123px;margin:0 auto 22px;position:relative;overflow:hidden;box-shadow:0 3px 14px rgba(0,0,0,.35);cursor:zoom-in}
 #pvo[data-full] .pvs{cursor:zoom-out}
 #pvo .pvbar .btn{white-space:nowrap}
-#pvo .pvs .pvh{position:absolute;top:10.3mm;left:5.4mm;width:44mm;height:auto}
-#pvo .pvs .body{position:absolute;top:29.5mm;left:0;right:0;height:237.5mm;overflow:hidden}
-#pvo.measuring .pvs .body{height:auto}
-#pvo .pvs .pvf{position:absolute;bottom:6mm;left:50%;transform:translateX(-50%);width:118mm}
+#pvo .pvs .pvh{position:absolute;top:10.3mm;left:0;right:0}
+#pvo .pvs .body{position:absolute;left:0;right:0;overflow:hidden}
+#pvo.measuring .pvs .body{height:auto!important}
+#pvo .pvs .pvf{position:absolute;bottom:7mm;left:0;right:0}
 #pvo .pvs .pvn{position:absolute;bottom:9mm;right:12mm;color:#3E8ED0;font:10pt Arial}
 @media print{#pvo{display:none!important}}
 
@@ -349,6 +349,14 @@ ul.dots li::before{content:'';position:absolute;left:7px;top:9px;width:6px;heigh
 .aiform{border-top:1px solid var(--rule2);margin-top:14px;padding-top:4px}
 .aimodels{max-height:230px;overflow:auto}.chip.on{background:var(--hull);color:#fff;border-color:var(--hull)}
 
+/* Company header and footer */
+#coPrev{border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:#fff;margin:0 0 6px}
+.copage{position:relative;width:210mm;background:#fff}
+.copage i{display:block;height:2.2mm;background:#E1E6EC;border-radius:1mm;margin-top:3mm}.cot{font:bold 14pt Arial;color:#0B2A5B;border-bottom:1pt solid #3E8ED0;padding-bottom:2pt}
+.coimg{border:1px solid var(--rule2);border-radius:8px;padding:10px 12px;margin:0 0 12px}.coimg b{display:block}.coimg small{color:var(--muted);font-size:14px}.coimg .btns{margin:8px 0 0}.coimg label.f{margin:10px 0 0}
+input[type=range]{padding:0;border:0;accent-color:var(--hull)}
+.conudge{border-color:var(--hivis);background:var(--hivis-bg)}
+
 /* Sections in the report */
 .secpick{display:grid;gap:2px 16px}
 @media (min-width:640px){.secpick{grid-template-columns:1fr 1fr}}
@@ -417,6 +425,7 @@ ul.dots li::before{content:'';position:absolute;left:7px;top:9px;width:6px;heigh
 <script src="template.js"></script>
 <script src="zip.js"></script>
 <script src="report-core.js"></script>
+<script src="brand.js"></script>
 <script src="docx-build.js"></script>
 <script src="print-view.js"></script>
 <script src="app-data.js"></script>
@@ -425,6 +434,7 @@ ul.dots li::before{content:'';position:absolute;left:7px;top:9px;width:6px;heigh
 <script src="app.js"></script>
 <script src="app-military.js"></script>
 <script src="app-aiset.js"></script>
+<script src="app-brand.js"></script>
 <script src="app-steps.js"></script>
 <script src="app-events.js"></script>
 <script src="app-sysread.js"></script>

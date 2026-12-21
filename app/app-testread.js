@@ -116,7 +116,7 @@
       boxes: SL.map((s) => ({ id: s.id, label: s.label, unit: s.unit, current: String(getP(S.job, s.id) || '') })),
       tablesThatCanTakeNewRows: Object.keys(TB),
     }) });
-    const system = `You read test results from photos taken by a Cathelco ICCP / MGPS service engineer: multimeter and clamp-meter screens, insulation testers, and the control panel display.
+    const system = `You read test results from photos taken by an ICCP / MGPS service engineer: multimeter and clamp-meter screens, insulation testers, and the control panel display.
 Put each reading you can read clearly into the matching box (by "id"). Rules:
 - Only use values you can actually read. Never estimate or invent. Copy the value exactly as displayed, with its unit, e.g. "235 V", "-852 mV", "O.L.", "19.5 MΩ", "0.1 Ω", "84 A", "15 %".
 - Work out which box from what the photo shows: labels or tags on cables, the meter's function (V, mV, A, Ω), the panel's screen headings, the engineer's photo title, and the order of photos.

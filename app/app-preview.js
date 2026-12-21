@@ -1,10 +1,10 @@
-/* Report preview: the same pages as the PDF, laid out as A4 sheets with the Cathelco header and footer,
+/* Report preview: the same pages as the PDF, laid out as A4 sheets with the company header and footer,
    page numbers and the report's own page breaks, scaled to fit the screen. Opened from "Create report". */
 (function () {
   const A = window.__app;
   const { S } = A;
   const PAGE_W = 794, PAGE_H = 1123;                 // A4 at 96 dpi
-  const MM = PAGE_W / 210, BODY_H = Math.round(237.5 * MM); // 297 mm less 8 top, 21.5 header (trimmed logo), 24 footer, 6 bottom
+  const MM = PAGE_W / 210, bodyH = () => Math.round(Brand.geom().body * MM);
   let urls = [];
 
   async function photoUrls() {
@@ -19,15 +19,16 @@
   function newSheet(pages) {
     const s = document.createElement('div');
     s.className = 'pvs';
-    s.innerHTML = `<img class="pvh" src="logo-h.png" alt=""><div class="body"></div><img class="pvf" src="footer.png" alt=""><span class="pvn"></span>`;
+    s.innerHTML = `<div class="pvh">${Brand.headHtml()}</div><div class="body" style="top:${Brand.geom().top}mm;height:${Brand.geom().body}mm"></div><div class="pvf">${Brand.footHtml()}</div><span class="pvn"></span>`;
     pages.appendChild(s);
     return s.querySelector('.body');
   }
   /** Lay the report body out on sheets: new sheet at each forced break, and when a sheet is full.
       A table taller than a page is split between rows, repeating its heading rows. */
   function paginate(src, pages) {
+    const BH = bodyH();
     let body = newSheet(pages);
-    const over = () => body.scrollHeight > BODY_H - 14; // small margin: zoomed-out line heights round up
+    const over = () => body.scrollHeight > BH - 14; // small margin: zoomed-out line heights round up
     const isHead = (n) => n && n.nodeType === 1 && /^H[1-3]$/.test(n.tagName);
     // move el to a fresh sheet, taking a heading just above it along (a heading never ends a page)
     const moveOn = (el) => {

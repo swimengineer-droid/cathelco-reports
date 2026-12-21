@@ -1,7 +1,7 @@
 {
-  "name": "Cathelco Service Reports",
-  "short_name": "Cathelco Reports",
-  "description": "Compile Cathelco ICCP / MGPS service reports on site, offline.",
+  "name": "ICCP and MGPS Service Reports",
+  "short_name": "Service Reports",
+  "description": "Compile ICCP and MGPS service reports on site, offline.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

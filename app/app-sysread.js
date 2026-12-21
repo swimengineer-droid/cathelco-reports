@@ -58,7 +58,7 @@
   window.Views.home = () => origHome() + `<p class="muted" style="text-align:center">App version ${esc(window.APP_VERSION)}</p>`;
 
   // ---------- Claude call ----------
-  const SYSTEM = 'You read Cathelco ICCP (impressed current cathodic protection) and MGPS (marine growth prevention) equipment details from photos of rating plates, panel labels, drawings and equipment schedules on ships. Transcribe exactly what is visible. Never guess: leave a value empty if it is not legible or not shown, and list anything uncertain in "uncertain".';
+  const SYSTEM = 'You read ICCP (impressed current cathodic protection) and MGPS (marine growth prevention) equipment details from photos of rating plates, panel labels, drawings and equipment schedules on ships. Transcribe exactly what is visible. Never guess: leave a value empty if it is not legible or not shown, and list anything uncertain in "uncertain".';
   const ASK = `Return JSON only, in this shape (omit sections that are not shown in the photos):
 {
  "vessel": {"name": "", "imo": ""},
@@ -70,7 +70,7 @@
  "notes": "anything useful that does not fit above, one short sentence",
  "uncertain": ["fields you were unsure of"]
 }
-Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; Output like "24 V, 300 A"; Dated as "Month YYYY" when only a month is shown. Group consecutive identical hull equipment as a range with an en dash ("Anode 1 ${N} 4"). Hull equipment columns: number/name, equipment type, size or material. Panel location only if written on the plate or label; otherwise leave it empty and do not list it as uncertain. On Cathelco rating plates the "CA" / "CA No." / "Contract No." number IS the serial number: put it in "Serial no." without the "CA" label (e.g. plate "CA No. 97449-3" -> "Serial no.": "97449-3"). MGPS panels: "Panel type" is the MGPS control panel type or model code, for example "RS/2Q/4W/SM" or "CR/1Q/2W", usually labelled Type, Model, Unit type, Panel or Ref; never put it in Serial no. or Output. ICCP panels have no Panel type field: put an ICCP type or model code under the key "Type". Also give every labelled value printed on each plate, exactly as written, in "plateText" on that unit, e.g. "plateText": [["Type", "RS/2Q/4W/SM"], ["Volts", "220"]]. Do not invent a manufacturer: use "Cathelco" only if shown.`;
+Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; Output like "24 V, 300 A"; Dated as "Month YYYY" when only a month is shown. Group consecutive identical hull equipment as a range with an en dash ("Anode 1 ${N} 4"). Hull equipment columns: number/name, equipment type, size or material. Panel location only if written on the plate or label; otherwise leave it empty and do not list it as uncertain. On many rating plates the "CA" / "CA No." / "Contract No." number IS the serial number: put it in "Serial no." without the "CA" label (e.g. plate "CA No. 97449-3" -> "Serial no.": "97449-3"). MGPS panels: "Panel type" is the MGPS control panel type or model code, for example "RS/2Q/4W/SM" or "CR/1Q/2W", usually labelled Type, Model, Unit type, Panel or Ref; never put it in Serial no. or Output. ICCP panels have no Panel type field: put an ICCP type or model code under the key "Type". Also give every labelled value printed on each plate, exactly as written, in "plateText" on that unit, e.g. "plateText": [["Type", "RS/2Q/4W/SM"], ["Volts", "220"]]. Do not invent a manufacturer: use "Cathelco" only if shown.`;
 
   // Map Claude's keys (e.g. "CA No.", "Serial number", "Supply") onto the app's field names.
   function normUnit(u, keys) {
@@ -114,8 +114,8 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
   async function read(hint) {
     const content = [];
     for (const p of R.photos) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.b64 } });
-    content.push({ type: 'text', text: (hint === 'mgpsUnits' ? 'These photos show ONE Cathelco MGPS (marine growth prevention) control panel: return it as the single entry in "mgpsUnits". '
-      : hint === 'iccpUnits' ? 'These photos show ONE Cathelco ICCP control unit: return it as the single entry in "iccpUnits". ' : '') +
+    content.push({ type: 'text', text: (hint === 'mgpsUnits' ? 'These photos show ONE MGPS (marine growth prevention) control panel: return it as the single entry in "mgpsUnits". '
+      : hint === 'iccpUnits' ? 'These photos show ONE ICCP control unit: return it as the single entry in "iccpUnits". ' : '') +
       (hint ? 'Fill "hullEquipment" / "mgpsAnodes" only if an equipment list, schedule or drawing is visible in the photos; otherwise return them as empty lists (never copy the example rows). ' : '') + ASK });
     const text = await AppStore.claude({ system: SYSTEM, content, maxTokens: 2500 });
     const s = text.indexOf('{'), e = text.lastIndexOf('}');
@@ -139,7 +139,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     return (S.job.unconfirmed || []).some((u) => u.startsWith(path + '.'));
   }
   const serialOf = (u) => clean(((u.fields || []).find((f) => /serial/i.test(f[0])) || [])[1]).toUpperCase();
-  const isBlank = (u) => (u.fields || []).every((f) => !clean(f[1]) || (/manufacturer/i.test(f[0]) && clean(f[1]) === 'Cathelco'));
+  const isBlank = (u) => (u.fields || []).every((f) => !clean(f[1]) || (/manufacturer/i.test(f[0]) && clean(f[1]) === Brand.get().maker));
   /** Which existing unit each plate goes to: same serial > first empty unit > first unit without a serial > new (-1). */
   function autoTargets(kind, units) {
     const have = S.job[kind] || [], used = new Set();
@@ -176,7 +176,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
         const name = isNew ? `new ${label} unit` : (tgt && tgt.title) || `${label} UNIT ${ti + 1}`;
         const getUnit = () => {
           if (!isNew) { if (!j[kind][ti]) j[kind][ti] = { title: `${label} UNIT ${ti + 1}`, fields: keys.map((kk) => [kk, '']) }; return ti; }
-          if (made[n] == null) { j[kind].push({ title: `${label} UNIT ${j[kind].length + 1}`, fields: keys.map((kk) => [kk, kk === 'Manufacturer' ? 'Cathelco' : '']) }); made[n] = j[kind].length - 1; }
+          if (made[n] == null) { j[kind].push({ title: `${label} UNIT ${j[kind].length + 1}`, fields: keys.map((kk) => [kk, kk === 'Manufacturer' ? Brand.get().maker : '']) }); made[n] = j[kind].length - 1; }
           return made[n];
         };
         const ex = [...(u._extras || [])];
@@ -192,7 +192,7 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
           const fi = tgt ? tgt.fields.findIndex((f) => clean(f[0]).toLowerCase() === k.toLowerCase()) : -1;
           const cur = tgt && fi >= 0 ? clean(tgt.fields[fi][1]) : '';
           if (cur.toUpperCase() === v.toUpperCase()) continue;
-          const isDef = k === 'Manufacturer' && cur === 'Cathelco';
+          const isDef = k === 'Manufacturer' && cur === Brand.get().maker;
           P.push({ label: `${name} – ${k}`, show: v, current: cur, on: !cur || isDef || (k !== 'Serial no.' && tgt && fi >= 0 && un(`${kind}.${ti}.fields.${fi}.1`)), apply: () => {
             const ui = getUnit(); const t = j[kind][ui];
             let i = t.fields.findIndex((f) => clean(f[0]).toLowerCase() === k.toLowerCase());

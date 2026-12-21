@@ -40,7 +40,7 @@
       <li><b>No sharing or outside links.</b> The finished report can only be saved to this device.</li></ul>
       <h3>What the app can’t control</h3>
       <ul class="dots">
-      <li>The Word or PDF file you save is an ordinary file. Keep it out of Drive, OneDrive and Samsung Cloud folders, and pass it on the way the ship or Cathelco tells you to.</li>
+      <li>The Word or PDF file you save is an ordinary file. Keep it out of Drive, OneDrive and Samsung Cloud folders, and pass it on the way the ship or your company tells you to.</li>
       <li>Photos you choose from the gallery may already be in Google Photos or another backup.</li>
       <li>Your keyboard’s microphone button may send speech to Google or Samsung. Type instead.</li>
       <li>The report is protected by the phone’s own screen lock, not a separate password.</li>

@@ -51,13 +51,13 @@
       }
     }
     if (!content.length) throw new Error('Add the on-board report first.');
-    content.push({ type: 'text', text: `These ${content.length} file(s) are one Cathelco "Onboard Service Report" (handwritten or filled in electronically), possibly over several pages.
+    content.push({ type: 'text', text: `These ${content.length} file(s) are one "Onboard Service Report" (handwritten or filled in electronically), possibly over several pages.
 Return JSON only, with these string keys (empty string when not on the form):
-customer, vessel, imo (7 digits), yard (yard / port / address), system, date, dateStart and dateEnd (first and last day of attendance as YYYY-MM-DD), poNo, caRef (Cathelco CA ref), attendanceTicks (ticked attendance type boxes, comma separated), workUndertaken (all of it, keep the engineer's line breaks), comments (comments / recommendations), spares (one per line as "qty x description"), days, attendanceDates, customerName, customerRank,
+customer, vessel, imo (7 digits), yard (yard / port / address), system, date, dateStart and dateEnd (first and last day of attendance as YYYY-MM-DD), poNo, caRef (the service company’s own job reference, called ${JSON.stringify(Brand.ref())}), attendanceTicks (ticked attendance type boxes, comma separated), workUndertaken (all of it, keep the engineer's line breaks), comments (comments / recommendations), spares (one per line as "qty x description"), days, attendanceDates, customerName, customerRank,
 uncertain (array of the fields you could not read with confidence).` });
     const out = await AppStore.claude({
       maxTokens: 3000,
-      system: 'You transcribe Cathelco on-board service reports accurately, word for word. Never guess: leave a field empty if it is not legible, and list anything uncertain in "uncertain". Dates on these forms are day-first (UK).',
+      system: 'You transcribe on-board service reports accurately, word for word. Never guess: leave a field empty if it is not legible, and list anything uncertain in "uncertain". Dates on these forms are day-first (UK).',
       content,
     });
     const s = out.indexOf('{'), e = out.lastIndexOf('}');
@@ -85,7 +85,7 @@ uncertain (array of the fields you could not read with confidence).` });
     add('dateStart', 'dateStart', 'First day', (v) => ISO.test(v));
     add('imo', 'vessel.imo', 'IMO number', (v) => /^\d{7}$/.test(v));
     const NAMES = { 'vessel.name': 'Vessel name', 'vessel.imo': 'IMO number', dateStart: 'First day', dateEnd: 'Last day', 'cover.customer': 'Customer',
-      'cover.location': 'Location', 'cover.systems': 'Systems (cover)', 'cover.yourRef': 'Your reference (PO no.)', 'cover.caRef': 'CA reference', 'cover.attendanceType': 'Attendance type' };
+      'cover.location': 'Location', 'cover.systems': 'Systems (cover)', 'cover.yourRef': 'Your reference (PO no.)', 'cover.caRef': Brand.ref(), 'cover.attendanceType': 'Attendance type' };
     P.forEach((p) => { if (p.path && NAMES[p.path]) p.label = NAMES[p.path]; if (p.spares) p.label = 'Spares used'; });
     // free text: you choose the section; after the visit it is ticked by default
     P.forEach((p) => {

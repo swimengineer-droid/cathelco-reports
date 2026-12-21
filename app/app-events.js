@@ -1,4 +1,4 @@
-/* Cathelco Service Report app — events, actions and start-up. */
+/* Service Report app — events, actions and start-up. */
 (function () {
   const A = window.__app, ST = window.__steps;
   const { S, render, getP, setP, save, saveNow, toast, busy, $ } = A;
@@ -355,7 +355,7 @@
     addunit(b) {
       const a = getP(S.job, b.dataset.p);
       const iccp = b.dataset.label === 'ICCP';
-      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', 'Cathelco'], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']], ...(iccp ? { hull: D.newHull() } : { anodes: D.newAnodes() }) });
+      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', Brand.get().maker], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']], ...(iccp ? { hull: D.newHull() } : { anodes: D.newAnodes() }) });
       save(); render();
     },
     testtab(b) { S.testTab = b.dataset.tab; render(); },
@@ -503,7 +503,7 @@
       // the page title becomes the PDF's name, but it also goes in browser history, which can sync – so not for military reports
       document.title = A.mil() ? 'Service report' : DocxReport.fileName(S.job);
       window.print();
-      setTimeout(() => { document.title = 'Cathelco Service Reports'; }, 1500);
+      setTimeout(() => { document.title = 'Service Reports'; }, 1500);
     },
     gohome() { goHome(); },
     async checkupdate() {
@@ -524,17 +524,17 @@
         const milIds = new Set(milJobs.flatMap(jobPhotoIds)), ids = new Set([...jobs.flatMap(jobPhotoIds), ...vessels.map((v) => v.vesselPhotoId).filter(Boolean)].filter((id) => !milIds.has(id)));
         const photos = [];
         for (const id of ids) { const p = await Store.get('photos', id); if (p) photos.push({ id: p.id, w: p.w, h: p.h, thumb: p.thumb, pdf: p.pdf, name: p.name, data: await AppStore.blobToBase64(p.blob) }); }
-        const data = { app: 'cathelco-reports', version: 1, exported: new Date().toISOString(), jobs, vessels, photos };
-        await shareBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `Cathelco_reports_backup_${new Date().toISOString().slice(0, 10)}.json`);
+        const data = { app: 'service-reports', version: 2, company: Brand.isSet() ? Brand.get() : null, exported: new Date().toISOString(), jobs, vessels, photos };
+        await shareBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `Service_reports_backup_${new Date().toISOString().slice(0, 10)}.json`);
         if (milJobs.length) toast(`${milJobs.length} military report${milJobs.length > 1 ? 's were' : ' was'} left out of the backup.`, 5000);
       });
     },
     import() { $('#importInput').click(); },
     async sample() {
-      const j = await (await fetch('sample-holmes.json')).json();
+      const j = await (await fetch('sample.json')).json();
       j.id = 'job-sample-' + Date.now().toString(36); j.created = j.updated = new Date().toISOString();
       j.photos = []; j.vesselPhotoId = null;
-      await Store.put('jobs', j); toast('Holmes sample added (text and tests only – no photos).'); S.view = 'home'; await A.refreshHome(); render();
+      await Store.put('jobs', j); toast('Sample report added (made-up vessel, no photos).'); S.view = 'home'; await A.refreshHome(); render();
     },
   };
   main.addEventListener('click', async (e) => {
@@ -583,10 +583,12 @@
     }
     download(blob, name);
   }
+  window.__shareBlob = shareBlob;
   async function importBackup(file) {
     await busy('Importing…', async () => {
       const d = JSON.parse(await file.text());
-      if (d.app !== 'cathelco-reports') throw new Error('Not a Cathelco reports backup file.');
+      if (!/^(service|cathelco)-reports$/.test(d.app)) throw new Error('Not a backup file from this app.');
+      if (d.company && !Brand.isSet()) Brand.set(Brand.clean(d.company));
       for (const p of d.photos || []) {
         const bin = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
         await Store.put('photos', { id: p.id, w: p.w, h: p.h, thumb: p.thumb, ...(p.pdf ? { pdf: true, name: p.name } : {}), blob: new Blob([bin], { type: p.pdf ? 'application/pdf' : 'image/jpeg' }) });

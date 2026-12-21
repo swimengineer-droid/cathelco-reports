@@ -131,7 +131,7 @@
     return JSON.parse(text.slice(s, e + 1));
   }
 
-  const HOUSE_STYLE = `You write formal Cathelco (Evac Group) service report text for a marine service engineer who services ICCP (impressed current cathodic protection) and MGPS (marine growth prevention) systems.
+  const HOUSE_STYLE = `You write formal service report text for a marine service engineer who services ICCP (impressed current cathodic protection) and MGPS (marine growth prevention) systems.
 House style: British English; formal, concise, factual; first person singular where the engineer acts ("On arrival, I met the Chief Engineer"); no exclamation marks; units with a space ("440 V, 60 Hz, 3 ph", "50 A", "−850 mV", "< 0.2 Ω"); use a proper minus sign; "Stbd" is an accepted short form for Starboard – leave "Stbd" as written, and do not change "Starboard" to "Stbd"; dates like "3 – 5 December 2026"; "2 × disc anodes".
 Never invent facts, readings, serial numbers or recommendations that are not in the notes. Keep every fact, number and condition from the notes.
 Formatting convention (keep it): one item per line; lines starting "- " are bullets; lines starting "## " are sub-headings; lines starting "Note: " are callouts; other lines are paragraphs. No markdown other than this.`;
@@ -178,11 +178,11 @@ Caption notes: ${caption}`,
     const b64 = await blobToBase64(p.blob);
     const text = await claude({
       maxTokens: 1500,
-      system: 'You transcribe handwritten Cathelco "Onboard Service Report" sign-off sheets accurately. Never guess: leave a field empty if it is not legible, and list anything uncertain in "uncertain".',
+      system: 'You transcribe handwritten "Onboard Service Report" sign-off sheets accurately. Never guess: leave a field empty if it is not legible, and list anything uncertain in "uncertain".',
       content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
         { type: 'text', text: `Extract the fields from this sign-off sheet and return JSON only, with these string keys:
-customer, vessel, yard (yard / address), system, date, poNo, caRef (Cathelco CA ref), attendanceTicks (the attendance type boxes that are ticked, comma separated), workUndertaken, comments (comments / recommendations), spares (spares used, one per line as "qty x description"), days (number of days), attendanceDates, customerName, customerRank, uncertain (list of fields you were unsure of).` },
+customer, vessel, yard (yard / address), system, date, poNo, caRef (the service company's own job reference), attendanceTicks (the attendance type boxes that are ticked, comma separated), workUndertaken, comments (comments / recommendations), spares (spares used, one per line as "qty x description"), days (number of days), attendanceDates, customerName, customerRank, uncertain (list of fields you were unsure of).` },
       ],
     });
     return extractJSON(text);

@@ -1,4 +1,4 @@
-/* Builds the Cathelco service report .docx (WordprocessingML) to match the house-style reports.
+/* Builds the service report .docx (WordprocessingML) to match the house-style reports.
    buildDocx(job, images) -> Uint8Array
    images: { [photoId]: { bytes: Uint8Array, w: number, h: number } } (JPEG, pixels already upright) */
 (function (g) {
@@ -255,7 +255,7 @@
       ['Location', cov.location],
       ['Attendance type', cov.attendanceType],
       ['Your reference', cov.yourRef],
-      ['CA reference', cov.caRef],
+      [g.Brand.ref(), cov.caRef],
     ].filter(([, v]) => v && String(v).trim());
     out.push(kvTable(null, coverPairs, [2600, 6427]));
     out.push(spacer(240));
@@ -381,7 +381,7 @@
     const closing = (pbConclusion) => {
       if (ON('conclusion')) { out.push(h1('Conclusion', pbConclusion)); out.push(blocks(t.conclusion, false, { list: true })); }
       if (ON('recommendations')) { out.push(h1('Recommendations', pbConclusion && !ON('conclusion'))); out.push(blocks(t.recommendations, false, { list: true })); }
-      out.push(body('Please contact service@cathelco.com for any further spares or service.', { before: 120 }));
+      if (g.Brand.get().contact.trim()) out.push(body(`Please contact ${g.Brand.get().contact.trim()} for any further spares or service.`, { before: 120 }));
     };
     const resColour = (label, type, v) => {
       const bad = (R.isEarthRow(label) || /n\/a/i.test(type || '')) ? R.earthProblem(v) : R.insulationProblem(v);
@@ -537,8 +537,8 @@
     }
 
     // ---------- package ----------
-    const T = g.CATHELCO_TEMPLATE;
-    const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId7"/><w:footerReference w:type="default" r:id="rId8"/><w:footerReference w:type="first" r:id="rId9"/><w:pgSz w:w="11907" w:h="16840" w:orient="portrait"/><w:pgMar w:top="1640" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="510" w:gutter="0"/><w:pgNumType/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>';
+    const T = g.REPORT_TEMPLATE, BR = g.Brand.docx();
+    const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId7"/><w:footerReference w:type="default" r:id="rId8"/><w:footerReference w:type="first" r:id="rId9"/><w:pgSz w:w="11907" w:h="16840" w:orient="portrait"/>' + BR.pgMar + '<w:pgNumType/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>';
     // Word needs a paragraph after a final table; keep it 1 pt high so a full last page can't spill onto a blank one
     const endPara = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
     const documentXml = T.docRoot + '<w:body>' + out.join('') + endPara + sect + '</w:body></w:document>';
@@ -560,6 +560,7 @@
     for (const k of order) files.push({ name: k, data: b64(T.parts[k]) });
     files.push({ name: 'docProps/core.xml', data: core });
     for (const [k, v] of Object.entries(T.parts)) if (!order.includes(k)) files.push({ name: k, data: b64(v) });
+    files.push(...BR.files);
     files.push({ name: 'word/document.xml', data: documentXml });
     files.push({ name: 'word/_rels/document.xml.rels', data: rels });
     for (const m of I.media) files.push({ name: 'word/media/' + m.name, data: m.bytes });

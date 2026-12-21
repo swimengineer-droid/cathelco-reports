@@ -137,7 +137,7 @@
         }
       }
     }
-    if (act === 'weeks') { const s = A.settings(); s.recWeeks = +el.value; A.saveSettings(s); }
+    if (act === 'weeks') { S.job.recWeeks = +el.value; const T = S.job.text; T.recommendations = String(T.recommendations || '').replace(/(switched off for )\d+( weeks after undocking)/, `$1${+el.value}$2`); }
     save(); render();
   });
   function updateBadge() { const b = document.querySelector('.steps button[data-step="systems"] .badge'); const n = ReportCore.pendingChecks(S.job).length; if (b) { if (n) b.textContent = n; else b.remove(); } }
@@ -202,8 +202,6 @@
   }
   function newFromType(type, visit, mode) {
     const job = D.newJob(type, A.settings(), visit, mode);
-    const w = +(A.settings().recWeeks || 4);
-    if (w !== 4) job.text.recommendations = job.text.recommendations.replace(/for 4 weeks/, `for ${w} weeks`);
     return job;
   }
 
@@ -474,7 +472,7 @@
     },
     setval(b) { setP(S.job, b.dataset.p, b.dataset.v); confirmPath(b.dataset.p); save(); render(); },
     stdrec(b) {
-      const r = D.STANDARD_RECS(+(A.settings().recWeeks || 4))[+b.dataset.i];
+      const r = D.STANDARD_RECS(+(S.job.recWeeks || 4))[+b.dataset.i];
       const cur = S.job.text.recommendations || '';
       if (cur.includes(r.slice(0, 30))) return toast('Already included.');
       S.job.text.recommendations = (cur.trim() + '\n- ' + r).trim(); save(); render();
@@ -524,7 +522,7 @@
         const milIds = new Set(milJobs.flatMap(jobPhotoIds)), ids = new Set([...jobs.flatMap(jobPhotoIds), ...vessels.map((v) => v.vesselPhotoId).filter(Boolean)].filter((id) => !milIds.has(id)));
         const photos = [];
         for (const id of ids) { const p = await Store.get('photos', id); if (p) photos.push({ id: p.id, w: p.w, h: p.h, thumb: p.thumb, pdf: p.pdf, name: p.name, data: await AppStore.blobToBase64(p.blob) }); }
-        const data = { app: 'service-reports', version: 2, company: Brand.isSet() ? Brand.get() : null, exported: new Date().toISOString(), jobs, vessels, photos };
+        const data = { app: 'service-reports', version: 2, company: Brand.state(), exported: new Date().toISOString(), jobs, vessels, photos };
         await shareBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `Service_reports_backup_${new Date().toISOString().slice(0, 10)}.json`);
         if (milJobs.length) toast(`${milJobs.length} military report${milJobs.length > 1 ? 's were' : ' was'} left out of the backup.`, 5000);
       });
@@ -588,7 +586,7 @@
     await busy('Importing…', async () => {
       const d = JSON.parse(await file.text());
       if (!/^(service|cathelco)-reports$/.test(d.app)) throw new Error('Not a backup file from this app.');
-      if (d.company && !Brand.isSet()) Brand.set(Brand.clean(d.company));
+      if (d.company && !Brand.chosen()) { if (d.company.own) { Brand.set(Brand.clean(d.company.own)); Brand.use(d.company.use); } else Brand.set(Brand.clean(d.company)); }
       for (const p of d.photos || []) {
         const bin = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
         await Store.put('photos', { id: p.id, w: p.w, h: p.h, thumb: p.thumb, ...(p.pdf ? { pdf: true, name: p.name } : {}), blob: new Blob([bin], { type: p.pdf ? 'application/pdf' : 'image/jpeg' }) });
@@ -624,6 +622,7 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   (async () => {
+    if (!Brand.chosen() && Brand.PRE.cathelco && (await Store.all('jobs')).some((j) => j.created < '2026-12-22T00')) Brand.use('cathelco'); // reports made before the choice existed always had this one
     await A.refreshHome();
     try { if (sessionStorage.getItem('cr-view') === 'settings') { S.view = 'settings'; render(); storageInfo(); window.AISettings.resume(); } sessionStorage.removeItem('cr-view'); if (S.view === 'settings') { sweepPhotos().catch(() => {}); return; } } catch (e) { /* ignore */ }
     try {

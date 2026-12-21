@@ -12,8 +12,13 @@
     const img = (k, label, hint) => `<div class="coimg"><div><b>${label}</b><small>${hint}</small></div><div class="btns"><button type="button" class="btn ghost sm" data-co="pick" data-k="${k}">🖼 ${b[k] ? 'Change' : 'Choose picture'}</button>${b[k] ? `<button type="button" class="btn red sm" data-co="unset" data-k="${k}">Remove</button>` : ''}</div>
       ${b[k] ? `<label class="f"><span>Width</span><input type="range" data-co-f="${k}W" min="${k === 'logo' ? 15 : 10}" max="${k === 'logo' ? 100 : 160}" step="1" value="${b[k + 'W']}"></label>` : ''}</div>`;
     const f = (k, label, ph) => `<label class="f"><span>${label}</span><input data-co-f="${k}" value="${esc(b[k])}" placeholder="${esc(ph)}"></label>`;
-    return `<div class="card" id="coCard"><h2>Company header and footer</h2><p>Used on every page of the Word report, the PDF and the preview.</p>
-      <div id="coPrev" aria-label="How a page will look">${pageHtml()}</div>
+    requestAnimationFrame(preview); // fit it once the card is on the page
+    const u = B.using(), top = `<div class="card" id="coCard"><h2>Company header and footer</h2><p>Used on every page of the Word report, the PDF and the preview.</p>
+      <label class="f"><span>Header and footer to use</span><select id="coUse">${[...Object.entries(B.PRE).map(([k, v]) => [k, v.label]), ['own', 'My own'], ['none', 'None']].map(([v, l]) => `<option value="${esc(v)}" ${v === u ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      ${u === 'none' ? '<p class="muted">Reports carry page numbers only.</p>' : `<div id="coPrev" aria-label="How a page will look">${pageHtml()}</div>`}
+`;
+    if (u !== 'own') return top + (u === 'none' ? '' : '<div class="btns"><button type="button" class="btn ghost" data-co="copy">Make a copy I can edit</button></div>') + '</div>';
+    return top + `
       <h3>Header</h3>
       ${img('logo', 'Logo', 'Blank edges are trimmed off for you.')}
       ${f('company', 'Company name', 'Printed at the top if there is no logo')}
@@ -57,18 +62,22 @@
     B.set(B.clean(d)); A.render(); A.toast(`${B.get().company || 'Company'} header and footer loaded`);
   });
   picIn.id = 'coPic'; cfgIn.id = 'coCfg';
+  addEventListener('resize', preview); // folding the phone
   main.addEventListener('input', (e) => { const k = e.target.dataset.coF; if (k) { B.set({ [k]: e.target.value }); preview(); } });
+  main.addEventListener('change', (e) => { if (e.target.id === 'coUse') { B.use(e.target.value); A.render(); } });
   main.addEventListener('click', (e) => {
     const b = e.target.closest('[data-co]'); if (!b) return;
     ({
       pick() { slot = b.dataset.k; picIn.click(); }, unset() { B.set({ [b.dataset.k]: '' }); A.render(); }, load() { cfgIn.click(); },
       save() { window.__shareBlob(new Blob([JSON.stringify({ app: 'service-report-company', ...B.get() })], { type: 'application/json' }), `${(B.get().company || 'Company').replace(/[^\w]+/g, '_')}_report_set-up.json`); },
+      copy() { const o = B.state().own; if ((o.logo || o.text || o.company) && !confirm('Replace your own header and footer with a copy of this one?')) return; B.set(B.clean(B.get())); A.render(); },
+      preset() { B.use(b.dataset.k); A.render(); A.toast(`Using the ${B.PRE[b.dataset.k].label} header and footer`); },
       clear() { if (confirm('Clear the logo, footer and company wording?')) { B.set(B.DEF); A.render(); } },
-      open() { document.getElementById('settingsBtn').click(); },
+      open() { if (B.using() === 'none') B.use('own'); document.getElementById('settingsBtn').click(); },
       later() { localStorage.setItem('cr-company-later', '1'); A.render(); },
     })[b.dataset.co]();
   });
   window.addEventListener('resize', preview);
-  window.BrandSettings = { card, readImage, nudge: () => (B.isSet() || localStorage.getItem('cr-company-later') ? '' : '<section class="card conudge"><h2>Add your company header and footer</h2><p>Reports have no logo or footer until you set them up.</p><div class="btns"><button type="button" class="btn" data-co="open">Set it up</button><button type="button" class="btn ghost" data-co="later">Not now</button></div></section>') };
+  window.BrandSettings = { card, readImage, nudge: () => (B.chosen() || localStorage.getItem('cr-company-later') ? '' : '<section class="card conudge"><h2>Choose a header and footer</h2><p>Reports have no logo or footer until you pick one.</p><div class="btns">' + Object.entries(B.PRE).map(([k, v]) => `<button type="button" class="btn" data-co="preset" data-k="${esc(k)}">Use ${esc(v.label)}</button>`).join('') + '<button type="button" class="btn ghost" data-co="open">Set up my own</button><button type="button" class="btn ghost" data-co="later">Not now</button></div></section>') };
   const V = window.Views; V.after = V.after || {}; V.after.settings = preview;
 })();

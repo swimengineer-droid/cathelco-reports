@@ -10,7 +10,6 @@
   const S = { view: 'home', job: null, step: 'job', thumbs: {}, pending: null, lastDocx: null, polishPrev: {}, signoffProposals: null };
   const settings = () => AppStore.settings();
   const saveSettings = (s) => { const x = { ...s }; if (x.apis) { delete x.apiKey; delete x.model; } localStorage.setItem('cr-settings', JSON.stringify(x)); };
-  if (!settings().recWeeks) saveSettings({ ...settings(), recWeeks: 4 });
 
   // ---------- path helpers ----------
   function getP(o, p) { return p.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
@@ -272,8 +271,7 @@
   // ---------- SETTINGS ----------
   function viewSettings() {
     const s = settings();
-    return `<div class="card"><h2>Engineer</h2><label class="f"><span>Name on reports</span><input data-s="engineer" value="${esc(s.engineer || '')}"></label>
-      <label class="f"><span>Default "leave ICCP off" period (weeks)</span><input data-s="recWeeks" inputmode="numeric" value="${esc(s.recWeeks || 4)}"></label></div>
+    return `<div class="card"><h2>Engineer</h2><label class="f"><span>Name on reports</span><input data-s="engineer" value="${esc(s.engineer || '')}"></label></div>
       ${window.BrandSettings.card()}
       ${window.AISettings.card()}
       <details class="card"><summary><h2>Military mode</h2></summary><p>Turn it on when you start a report, or on the Job page of a report you have open.</p>${window.Military.details()}</details>

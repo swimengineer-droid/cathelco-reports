@@ -285,7 +285,7 @@
         return `<div class="card" id="tx-${k}"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}
         ${inp('text.' + k, { area: true, ph: PH(k) })}${sugHtml(k)}${chips(k)}
         <div class="btns">${polishBtns(k, label)}
-        ${k === 'recommendations' ? `<select data-act-change="weeks" style="width:auto;padding:5px">${[2, 3, 4].map((w) => `<option ${+(s.recWeeks || 4) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><span class="muted">weeks</span>${D.STANDARD_RECS(+(s.recWeeks || 4)).map((r, i) => `<button class="chip" data-act="stdrec" data-i="${i}">+ ${esc(['ICCP off after undocking', 'MGPS in use / out of use', 'Refer to manuals'][i])}</button>`).join('')}` : ''}</div></div>`;
+        ${k === 'recommendations' ? `${j.type === 'DD' ? `<span class="muted">Leave ICCP off for</span><select data-act-change="weeks" style="width:auto;padding:5px">${[2, 3, 4].map((w) => `<option ${+(j.recWeeks || 4) === w ? 'selected' : ''}>${w}</option>`).join('')}</select><span class="muted">weeks</span>` : ''}${D.STANDARD_RECS(+(j.recWeeks || 4)).map((r, i) => i === 0 && j.type !== 'DD' ? '' : `<button class="chip" data-act="stdrec" data-i="${i}">+ ${esc(['ICCP off after undocking', 'MGPS in use / out of use', 'Refer to manuals'][i])}</button>`).join('')}` : ''}</div></div>`;
       }).join('');
   }
 

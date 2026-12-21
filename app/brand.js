@@ -13,12 +13,24 @@
       pos: ['left', 'centre', 'right'].includes(x.pos) ? x.pos : 'left', logo: IMG.test(x.logo || '') ? x.logo : '', img: IMG.test(x.img || '') ? x.img : '',
       logoW: num(x.logoW, 15, 120, 44), logoR: num(x.logoR, 0.02, 3, 0.32), imgW: num(x.imgW, 10, 160, 52), imgR: num(x.imgR, 0.02, 3, 0.25) };
   }
-  function get() {
+  // Saved as { use, own }: use is 'none', 'own' or a built-in one; your own set-up is kept whichever is in use.
+  const PRE = g.BRAND_PRESETS || {}, LS = typeof localStorage !== 'undefined' ? localStorage : null;
+  function state() {
     if (mem) return mem;
-    let o = {}; try { o = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { /* none yet */ }
-    return (mem = clean(o));
+    let o = null; try { o = JSON.parse((LS && LS.getItem(KEY)) || 'null'); } catch (e) { /* none yet */ }
+    if (!o) mem = { use: 'none', own: clean({}) };
+    else if (!o.own) mem = { use: 'own', own: clean(o) }; // saved by version 4.0
+    else mem = { use: PRE[o.use] || o.use === 'own' ? o.use : 'none', own: clean(o.own) };
+    return mem;
   }
-  function set(o) { mem = clean({ ...get(), ...o }); if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, JSON.stringify(mem)); return mem; }
+  const keep = () => { cur = null; if (LS) LS.setItem(KEY, JSON.stringify(state())); };
+  let cur = null;
+  const get = () => cur || (cur = state().use === 'own' ? state().own : clean(PRE[state().use] || {}));
+  const using = () => state().use;
+  const chosen = () => !!(LS && LS.getItem(KEY));
+  function use(id) { state().use = PRE[id] || id === 'own' ? id : 'none'; keep(); }
+  /** Change your own set-up and use it. */
+  function set(o) { const st = state(); st.own = clean({ ...st.own, ...o }); st.use = 'own'; keep(); return st.own; }
   const isSet = () => { const b = get(); return !!(b.logo || b.company.trim() || b.text.trim() || b.img); };
 
   // ---------- layout, in mm, shared by Word, PDF and preview ----------
@@ -88,5 +100,5 @@
     if (rel.length) for (const n of [1, 2]) files.push({ name: `word/_rels/footer${n}.xml.rels`, data: relsXml(rel) });
     return { files, pgMar: `<w:pgMar w:top="${TW(G.top - 0.6)}" w:right="1440" w:bottom="${TW(G.bottom)}" w:left="1440" w:header="720" w:footer="${TW(FOOT)}" w:gutter="0"/>` };
   }
-  g.Brand = { DEF, get, set, clean, isSet, geom, headHtml, footHtml, docx, lines, ref: () => get().refLabel };
+  g.Brand = { DEF, PRE, use, using, chosen, state, get, set, clean, isSet, geom, headHtml, footHtml, docx, lines, ref: () => get().refLabel };
 })(typeof window !== 'undefined' ? window : globalThis);

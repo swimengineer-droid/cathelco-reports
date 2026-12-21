@@ -547,7 +547,7 @@
     if (!v.name) out.push({ level: 'error', where: 'Job', msg: 'Vessel name missing', go: goTo('vessel.name') });
     if (v.imo && !/^\d{7}$/.test(String(v.imo).trim())) out.push({ level: 'warn', where: 'Job', msg: `IMO "${v.imo}" is not 7 digits`, go: goTo('vessel.imo') });
     if (!String((job.cover || {}).engineer || '').trim()) out.push({ level: 'warn', where: 'Job', msg: 'Engineer’s name missing', go: goTo('cover.engineer') });
-    if (g.Brand && !g.Brand.isSet()) out.push({ level: 'info', where: 'Header and footer', msg: 'No company logo or footer set. Add them in Settings (the cog)' });
+    if (g.Brand && !g.Brand.isSet()) out.push({ level: 'info', where: 'Header and footer', msg: 'No company header or footer chosen. Pick one in Settings (the cog)' });
     if (!job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'Attendance dates missing', go: goTo('dateStart') });
     if (job.dateEnd && job.dateStart && job.dateEnd < job.dateStart) out.push({ level: 'error', where: 'Job', msg: 'End date is before start date', go: goTo('dateEnd') });
     if (!(job.cover || {}).caRef) out.push({ level: 'warn', where: 'Job', msg: `${REF()} missing`, go: goTo('cover.caRef') });

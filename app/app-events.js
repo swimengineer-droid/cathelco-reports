@@ -154,19 +154,19 @@
   function followSystems(j, coverWas) { if (!coverWas || RC.isAutoSys(coverWas)) j.cover.systems = RC.jobSystems(j); freshDefaults(j); }
   /** Tick or untick MGPS or ICAF. Each keeps its own units; swapping one for the other keeps what was filled in. */
   function setSystem(name, on) {
-    const j = S.job, snap = JSON.stringify(j), other = name === 'ICAF' ? 'MGPS' : 'ICAF', us = (j.mgpsUnits = j.mgpsUnits || []), coverWas = j.cover.systems, onlyICAF = RC.isICAF(j);
-    us.forEach((u) => { u.sys = RC.sysOf(u); });
+    const j = S.job, snap = JSON.stringify(j), other = name === 'ICAF' ? 'MGPS' : 'ICAF', us = (j.mgpsUnits = j.mgpsUnits || []), coverWas = j.cover.systems, onlyICAF = RC.isICAF(j), hadICAF = RC.afHas(j, 'ICAF');
+    us.forEach((u) => { u.sys = RC.sysOf(u); }); const was = new Map(us.map((u) => [u, u.sys])); let swapped = false;
     const used = (n) => us.some((u, i) => u.sys === n && (RC.described(j, i) || (j.photos || []).some((p) => ST.unitKind(p.section) === 'mgpsUnits' && Math.min(p.unit || 0, us.length - 1) === i) || Object.values((((j.tests.mgps || [])[i]) || {}).insp || {}).some((x) => String(x || '').trim())));
     const drop = (n) => { for (let i = us.length - 1; i >= 0; i--) if (us[i].sys === n) ACT.delrow({ dataset: { p: 'mgpsUnits', i } }); };
     let msg = '';
     if (on && !j.include.mgps) { j.include.mgps = true; us.forEach((u) => { u.sys = name; }); if (!us.length) ACT.addunit({ dataset: { p: 'mgpsUnits', label: name } }); }
     else if (on) { if (!RC.afHas(j, name)) ACT.addunit({ dataset: { p: 'mgpsUnits', label: name } }); }
     else if (!RC.afHas(j, other)) j.include.mgps = false;
-    else if (used(name) && !used(other)) { drop(other); us.forEach((u) => { u.sys = other; }); msg = `Details filled in for ${name} are now under ${other}`; }
+    else if (used(name) && !used(other)) { drop(other); us.forEach((u) => { u.sys = other; }); swapped = true; msg = `Details filled in for ${name} are now under ${other}`; }
     else { if (used(name)) msg = `${name} units removed`; drop(name); }
-    us.forEach((u, i) => RC.nameUnit(j, i));
+    us.forEach((u, i) => { if (was.get(u) !== u.sys) RC.nameUnit(j, i); }); // only a unit that has just changed system
     const n = {}; us.forEach((u) => { n[u.sys] = (n[u.sys] || 0) + 1; if (/^(MGPS|ICAF) UNIT \d+$/i.test(u.title || '')) u.title = `${u.sys} UNIT ${n[u.sys]}`; });
-    if (onlyICAF && !RC.afHas(j, 'ICAF')) RC.applySysName(j, true);
+    if ((onlyICAF && !RC.afHas(j, 'ICAF')) || (RC.isICAF(j) && (!hadICAF || swapped)) || (swapped && !RC.afHas(j, 'ICAF'))) RC.renameSystem(j);
     followSystems(j, coverWas); S.testTab = null; save(); render();
     if (msg) window.__clear.undoToast(msg, snap);
   }
@@ -198,7 +198,7 @@
         else {
           const def = (D.PHOTO_SECTIONS[S.job.type].find((s) => s.key === sec) || { titles: [] }).titles;
           const same = S.job.photos.filter((p) => p.section === sec && (p.unit || 0) === (S.pendingUnit || 0)).length;
-          S.job.photos.push({ id: ph.id, section: sec, unit: S.pendingUnit || 0, title: def.length === 1 || (sec.endsWith('_unit') && same === 0) ? def[0] || '' : '', caption: '', w: ph.w, h: ph.h });
+          S.job.photos.push({ id: ph.id, section: sec, unit: S.pendingUnit || 0, title: def.length === 1 || (sec.endsWith('_unit') && same === 0) ? RC.readyText(def[0] || '', S.job, /^mgps/.test(sec) ? S.pendingUnit || 0 : null) : '', caption: '', w: ph.w, h: ph.h });
         }
       }
       ST.normaliseOrder(S.job);
@@ -297,7 +297,7 @@
         if (!confirm('Change the report layout? The test forms will be reset (text and photos are kept).')) return;
         S.job.tests = D.newTests(t);
         const def = D.defaultText(t, S.job.include);
-        for (const k of Object.keys(def)) if (S.job.text[k] == null) S.job.text[k] = def[k];
+        for (const k of Object.keys(def)) if (S.job.text[k] == null) S.job.text[k] = RC.readyText(def[k], S.job, /mgps/i.test(k) ? 0 : null);
         const keys = D.PHOTO_SECTIONS[t].map((s) => s.key);
         S.job.photos.forEach((p) => { if (!keys.includes(p.section)) p.section = t === 'DD' ? 'additional' : 'testing'; });
       }
@@ -312,7 +312,7 @@
       j.include = { ...(v.include || j.include) };
       const wasICAF = RC.isICAF({ mgpsUnits: before });
       if (v.mgpsName) j.mgpsName = v.mgpsName; // records saved by version 4.5
-      RC.applySysName(j, wasICAF); followSystems(j, j.cover.systems);
+      RC.applySysName(j); if (wasICAF !== RC.isICAF(j) && !RC.isMixed(j)) RC.renameSystem(j); followSystems(j, j.cover.systems);
       ReportCore.migrate(j);
       const un = copiedPaths(j);
       if (!j.vessel.imo && v.imo) { j.vessel.imo = v.imo; un.push('vessel.imo'); }
@@ -399,6 +399,7 @@
     qc(b) {
       const p = S.job.photos[+b.dataset.i];
       let q = D.quickCaptions((S.job.photos[+b.dataset.i] || {}).section)[+b.dataset.q]; q = q.charAt(0).toUpperCase() + q.slice(1) + (/[.!?]$/.test(q) ? '' : '.');
+      if (/^mgps/.test(p.section)) q = RC.readyText(q, S.job, p.unit || 0);
       p.caption = (p.caption && p.caption.trim() ? p.caption.trim() + '\n' : '') + q; save(); render();
     },
     async rot(b) {
@@ -420,7 +421,7 @@
     },
     sugg(b) {
       const k = b.dataset.k, cur = String(S.job.text[k] || '').trim();
-      S.job.text[k] = (cur ? cur + '\n' : '') + '- ' + b.dataset.t; save(); render();
+      S.job.text[k] = (cur ? cur + '\n' : '') + '- ' + RC.readyText(b.dataset.t, S.job); save(); render();
     },
     async viewphoto(b) { // tap a photo to see it full size
       const r = await Store.get('photos', b.dataset.id); if (!r) return;
@@ -495,20 +496,20 @@
     },
     unpolish(b) { const k = b.dataset.k; S.job.text[k] = S.polishPrev[k]; delete S.polishPrev[k]; save(); render(); },
     stdtext(b) {
-      const key = b.dataset.key, x = D.STANDARD_TEXT[b.dataset.k][+b.dataset.i];
+      const key = b.dataset.key, x = RC.readyText(D.STANDARD_TEXT[b.dataset.k][+b.dataset.i], S.job, /mgps/i.test(key) ? +(key.split('@')[1] || 0) : null);
       const cur = String(S.job.text[key] || '').trim();
       if (cur.includes(x)) return toast('Already in the text.');
       S.job.text[key] = (cur ? cur + '\n' : '') + x; save(); render();
     },
     insptext(b) {
-      const p = b.dataset.p, x = D.MGPS_INSP_TEXT[b.dataset.k][+b.dataset.i];
+      const p = b.dataset.p, x = RC.readyText(D.MGPS_INSP_TEXT[b.dataset.k][+b.dataset.i], S.job, +((/mgps\.(\d+)/.exec(p) || [])[1] || 0));
       const cur = String(getP(S.job, p) || '').trim();
       if (cur.includes(x)) return toast('Already in the text.');
       setP(S.job, p, (cur ? cur + '\n' : '') + x); save(); render();
     },
     setval(b) { setP(S.job, b.dataset.p, b.dataset.v); confirmPath(b.dataset.p); save(); render(); },
     stdrec(b) {
-      const r = D.STANDARD_RECS(+(S.job.recWeeks || 4))[+b.dataset.i];
+      const r = RC.readyText(D.STANDARD_RECS(+(S.job.recWeeks || 4))[+b.dataset.i], S.job);
       const cur = S.job.text.recommendations || '';
       if (cur.includes(r.slice(0, 30))) return toast('Already included.');
       S.job.text.recommendations = (cur.trim() + '\n- ' + r).trim(); save(); render();

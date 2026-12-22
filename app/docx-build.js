@@ -158,8 +158,7 @@
 
   function build(job0, images) {
     const R = RC();
-    const job = R.holdPlates(R.applySysName(R.migrate(JSON.parse(JSON.stringify(job0)))));
-    R.soleSystem(job);
+    const job = R.holdPlates(R.soleSystem(R.applySysName(R.migrate(JSON.parse(JSON.stringify(job0))))));
     job.photos = (job.photos || []).filter((p) => R.afPhotoOn(job, p));
     const ON = (k) => R.sectionOn(job, k); // sections unticked on the Create report page are left out
     // Purpose, Findings and the System Descriptions each get pages of their own: new page before them and before whatever follows.

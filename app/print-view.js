@@ -79,8 +79,7 @@
 
   function html(job0, urls) {
     const R = g.ReportCore;
-    const job = R.holdPlates(R.applySysName(R.migrate(JSON.parse(JSON.stringify(job0)))));
-    R.soleSystem(job);
+    const job = R.holdPlates(R.soleSystem(R.applySysName(R.migrate(JSON.parse(JSON.stringify(job0))))));
     job.photos = (job.photos || []).filter((p) => R.afPhotoOn(job, p));
     const ON = (k) => R.sectionOn(job, k); // sections unticked on the Create report page are left out
     const SEC_ORDER = ((g.AppData && g.AppData.PHOTO_SECTIONS && g.AppData.PHOTO_SECTIONS[job.type]) || []).map((x) => x.key);

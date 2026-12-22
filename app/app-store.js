@@ -134,7 +134,8 @@
   const HOUSE_STYLE = `You write formal service report text for a marine service engineer who services ICCP (impressed current cathodic protection) and MGPS (marine growth prevention, also called ICAF) systems.
 House style: British English; formal, concise, factual; first person singular where the engineer acts ("On arrival, I met the Chief Engineer"); no exclamation marks; units with a space ("440 V, 60 Hz, 3 ph", "50 A", "−850 mV", "< 0.2 Ω"); use a proper minus sign; "Stbd" is an accepted short form for Starboard – leave "Stbd" as written, and do not change "Starboard" to "Stbd"; dates like "3 – 5 December 2026"; "2 × disc anodes".
 Never invent facts, readings, serial numbers or recommendations that are not in the notes. Keep every fact, number and condition from the notes.
-Formatting convention (keep it): one item per line; lines starting "- " are bullets; lines starting "## " are sub-headings; lines starting "Note: " are callouts; other lines are paragraphs. No markdown other than this.`;
+Formatting convention (keep it): one item per line; lines starting "- " are bullets; lines starting "## " are sub-headings; lines starting "Note: " are callouts; other lines are paragraphs. No markdown other than this.
+MGPS and ICAF can both be on one vessel and may refer to different visits: keep each name exactly as the notes have it, never swap one for the other.`;
 
   const BUL = /^\s*[-•*▪–]\s+/;
   const isBulleted = (t) => String(t || '').split(/\r?\n/).filter((l) => BUL.test(l)).length >= 1;

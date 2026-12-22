@@ -391,7 +391,12 @@
     for (const k of ['iccpUnits', 'mgpsUnits']) (job[k] || []).forEach((u) => { u.fields = h(u.fields); u.hull = h(u.hull); u.anodes = h(u.anodes); });
     job.vessel = h(job.vessel); job.spares = h(job.spares); job.ancillary = h(job.ancillary);
     if (job.sv) { job.sv.need = h(job.sv.need); job.sv.alarms = h(job.sv.alarms); }
-    if (job.cover) for (const k of Object.keys(job.cover)) if (k !== 'systems') job.cover[k] = h(job.cover[k]);
+    if (job.cover) for (const k of Object.keys(job.cover)) if (k !== 'systems' || !isAutoSys(job.cover[k])) job.cover[k] = h(job.cover[k]);
+    // everything written in a box: the engineer may well mean the other system
+    job.text = h(job.text); job.subtitle = h(job.subtitle); (job.mgpsUnits || []).forEach((u) => { u.title = h(u.title); });
+    (job.photos || []).forEach((p) => { p.title = h(p.title); p.caption = h(p.caption); });
+    ((job.tests || {}).mgps || []).forEach((m) => { if (m) m.insp = h(m.insp); });
+    if (job.sv) ['fault', 'testsNote', 'work', 'tests', 'status'].forEach((k) => { job.sv[k] = h(job.sv[k]); });
     return job;
   }
   /** Build one system's sections: for the length of fn the job holds that system's units, readings, text and photos only. */
@@ -423,25 +428,31 @@
     Object.keys(T).forEach((k) => { const [b2, n] = k.split('@'); if (AF_TEXT.test(b2) && (+n || 0) === i) reword(T, k, f); });
     (job.photos || []).forEach((p) => { if (AF_SEC.test(p.section) && afUnitOf(job, p) === i) ['title', 'caption', 'noteDone'].forEach((k) => reword(p, k, f)); });
   }
-  /** Keep the report's own wording in step with its systems. back: the vessel has just stopped being ICAF only. */
-  function applySysName(job, back) {
+  /** Settle which system each unit is. Typed words are left alone, except the once when a job turns out to be ICAF only. */
+  function applySysName(job) {
     if (!job) return job;
     const us = afUnits(job);
     if (job.mgpsName === 'ICAF') us.forEach((u) => { u.sys = 'ICAF'; }); // chosen in version 4.5
     delete job.mgpsName;
     const cs = String((job.cover || {}).systems || '');
-    if (/(?<![A-Za-z])ICAF(?![A-Za-z])/.test(cs) && !/MGPS/.test(cs) && !us.some((u) => u.sys)) us.forEach((u) => { u.sys = 'ICAF'; });
+    const found = /(?<![A-Za-z])ICAF(?![A-Za-z])/.test(cs) && !/MGPS/.test(cs) && us.length > 0 && !us.some((u) => u.sys);
+    if (found) us.forEach((u) => { u.sys = 'ICAF'; });
     if (us.some((u) => u.sys)) { const only = us.filter((u) => u.sys).every((u) => u.sys === 'ICAF') ? 'ICAF' : 'MGPS'; us.forEach((u) => { if (!u.sys) u.sys = only; }); }
-    if (isMixed(job)) { us.forEach((u, i) => { if (sysOf(u) === 'ICAF') nameUnit(job, i); }); return job; }
-    if (!isICAF(job) && !back) return job;
-    const f = isICAF(job) ? toICAF : toMGPS;
+    us.forEach((u) => { if (sysOf(u) === 'ICAF' && /^MGPS UNIT \d+$/i.test(u.title || '')) u.title = toICAF(u.title); });
+    return found ? renameSystem(job) : job;
+  }
+  /** The one time existing words change: when the job is switched between MGPS only and ICAF only. */
+  function renameSystem(job) {
+    const f = isICAF(job) ? (v) => toICAF(v.replace(/MGPS and ICAF/g, 'ICAF')) : toMGPS;
     Object.keys(job.text || {}).forEach((k) => reword(job.text, k, f));
     reword(job.cover, 'systems', f); reword(job, 'subtitle', f);
-    us.forEach((u, i) => nameUnit(job, i));
+    afUnits(job).forEach((u, i) => nameUnit(job, i));
     (job.photos || []).forEach((p) => ['title', 'caption', 'noteDone'].forEach((k) => reword(p, k, f)));
     if (job.sv) { ['fault', 'testsNote', 'work'].forEach((k) => reword(job.sv, k, f)); (job.sv.tests || []).forEach((r) => ['u', 't', 'r'].forEach((k) => reword(r, k, f))); }
     return job;
   }
+  /** Ready-made wording, named for this job (or for one antifouling unit) as it is added. */
+  const readyText = (s, job, unit) => (isMixed(job) && unit != null ? (sysOf(afUnits(job)[unit]) === 'ICAF' ? toICAF(s) : s) : defaultFor(s, job));
 
   // ---------- service and fault-finding extras: every one is off until ticked ----------
   const SV_PARTS = [['fault', 'Reported fault and alarms'], ['tests', 'Fault-finding tests'], ['work', 'Work carried out and parts'], ['status', 'Final status of each unit']];
@@ -854,7 +865,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, AF, sysOf, isICAF, isMixed, afHas, afSystems, afPhotoOn, afName, ticked, jobSystems, isAutoSys, sysWords, described, defaultFor, soleSystem, toICAF, toMGPS, toBoth, nameUnit, eachSystem, nameText, holdPlates, applySysName, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, loadPct, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, AF, sysOf, isICAF, isMixed, afHas, afSystems, afPhotoOn, afName, ticked, jobSystems, isAutoSys, sysWords, described, defaultFor, soleSystem, toICAF, toMGPS, toBoth, nameUnit, eachSystem, nameText, holdPlates, applySysName, renameSystem, readyText, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, loadPct, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, suggest, lintText,
   };

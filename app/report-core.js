@@ -346,6 +346,42 @@
   }
   const sectionOn = (job, key) => !((job && job.omit) || {})[key] && !(/^mgps/.test(key) && !effInclude(job).mgps);
   /** The report's sections in order, for the tick list: { key, label }. ICCP testing is listed per unit. */
+  // ---------- service and fault-finding extras: every one is off until ticked ----------
+  const SV_PARTS = [['fault', 'Reported fault and alarms'], ['tests', 'Fault-finding tests'], ['work', 'Work carried out and parts'], ['status', 'Final status of each unit']];
+  const isService = (job) => !!job && job.type !== 'DD' && (job.visit === 'SV' || SV_PARTS.some(([k]) => (((job.sv || {}).on) || {})[k]));
+  const svOn = (job, k) => isService(job) && !!(((job.sv || {}).on) || {})[k];
+  const svTxt = (v) => String(v == null ? '' : v).trim();
+  /** Units on this job, for the status table: [key, name]. */
+  function svUnits(job) {
+    const inc = effInclude(job), many = (job.mgpsUnits || []).length > 1;
+    return [...(inc.iccp ? (job.iccpUnits || []).map((u, i) => ['iccp' + i, (job.iccpUnits.length > 1 ? iccpPos(job, i) + ' ' : '') + 'ICCP']) : []), ...(inc.mgps ? (job.mgpsUnits || []).map((u, i) => ['mgps' + i, many ? (u.title || 'MGPS unit ' + (i + 1)) : 'MGPS']) : [])];
+  }
+  /** What a service section holds, in one form used by the Word report, the PDF and the preview. Null when off or empty. */
+  function svSection(job, k) {
+    const sv = (job && job.sv) || {}, out = [];
+    const on = svOn(job, k === 'need' ? 'work' : k); if (!on) return null;
+    const text = (v) => { if (svTxt(v)) out.push({ text: v }); };
+    const table = (title, head, rows, w) => { if (!rows.length) return; const keep = head.map((h, i) => i > 1 || rows.some((r) => svTxt(r[i] && r[i].t != null ? r[i].t : r[i]))); const W0 = w.filter((x, i) => keep[i]).reduce((a, b) => a + b, 0); const ws = w.filter((x, i) => keep[i]).map((x) => Math.floor(x * 9027 / W0)); ws[ws.length - 1] += 9027 - ws.reduce((a, b) => a + b, 0); out.push({ title, head: head.filter((x, i) => keep[i]), rows: rows.map((r) => r.filter((x, i) => keep[i])), w: ws }); };
+    if (k === 'fault') {
+      text(sv.fault);
+      table('ALARMS PRESENT', ['System', 'Alarm or message'], (sv.alarms || []).filter((r) => svTxt(r.a)).map((r) => [r.u, r.a]), [2600, 6427]);
+    } else if (k === 'tests') {
+      table('FAULT-FINDING TESTS', ['System', 'Test or check', 'Result', 'Outcome'], (sv.tests || []).filter((r) => svTxt(r.t) || svTxt(r.r)).map((r) => [r.u, r.t, r.r || '\u2013', { t: r.o || '\u2013', bad: r.o === 'Fault found' }]), [1500, 3000, 3127, 1400]);
+      text(sv.testsNote);
+    } else if (k === 'work') text(sv.work);
+    else if (k === 'need') table('PARTS REQUIRED', ['Qty', 'Part', 'Needed for'], (sv.need || []).filter((r) => svTxt(r.p)).map((r) => [r.q, r.p, r.f || '\u2013']), [1100, 4427, 3500]);
+    else if (k === 'status') table('SYSTEM STATUS ON DEPARTURE', ['System', 'Status', 'Notes'], svUnits(job).map(([id, nm]) => [nm, (sv.status || {})[id] || {}]).filter((r) => svTxt(r[1].s)).map(([nm, s]) => [nm, { t: s.s, bad: s.s === 'Out of service' }, s.n || '\u2013']), [2200, 2400, 4427]);
+    return out.length ? out : null;
+  }
+  /** Automatic mode readings: one set, or two with captions when "before and after" is ticked. */
+  function autoSets(tt) {
+    const full = (a) => a && [a.output, a.current, a.voltage, ...(a.refs || [])].some((v) => svTxt(v));
+    const sets = [{ au: tt.auto || {}, cap: tt.auto1Cap == null ? 'As found' : tt.auto1Cap }, ...(tt.auto2On ? [{ au: tt.auto2 || {}, cap: tt.auto2Cap == null ? 'After repair or adjustment' : tt.auto2Cap }] : [])].filter((x) => full(x.au));
+    return tt.auto2On ? sets : sets.map((x) => ({ au: x.au, cap: '' }));
+  }
+  const NA_TEXT = 'Not applicable due to the system being in fault.';
+  /** The "not applicable" line for auto, load or alarm, when ticked. */
+  const naLine = (tt, k) => (tt && tt.na && tt.na[k] ? svTxt(tt.naText == null ? NA_TEXT : tt.naText) || NA_TEXT : '');
   function reportSections(job) {
     const inc = effInclude(job), out = [], add = (key, label, ok = true) => { if (ok) out.push({ key, label }); };
     add('purpose', 'Purpose of Attendance');
@@ -359,12 +395,16 @@
     } else {
       add('iccpDesc', 'ICCP System Description', inc.iccp);
       add('mgpsDesc', 'MGPS System Description', inc.mgps);
+      if (svOn(job, 'fault')) add('svFault', 'Reported Fault');
       add('findings', 'Findings on Arrival');
+      if (svOn(job, 'tests')) add('svTests', 'Fault Finding');
       if (inc.iccp) iccpUnits.forEach((u, ui) => add('iccpTesting@' + ui, 'ICCP System Testing' + (iccpUnits.length > 1 ? ' \u2013 ' + iccpPos(job, ui) : '')));
     }
     add('mgpsInspection', 'MGPS Inspection', inc.mgps); add('mgpsTesting', 'MGPS Output Tests', inc.mgps);
     if (job.type !== 'DD') add('cellPlot', 'Cell Plot', inc.iccp);
-    add('spares', 'Spares Used'); add('conclusion', 'Conclusion'); add('recommendations', 'Recommendations');
+    if (svOn(job, 'work')) add('svWork', 'Work Carried Out');
+    add('spares', 'Spares Used'); if (svOn(job, 'work')) add('svNeed', 'Parts Required');
+    add('conclusion', 'Conclusion'); add('recommendations', 'Recommendations');
     add(job.type === 'DD' ? 'additional' : 'photoIndex', job.type === 'DD' ? 'Additional Pictures' : 'Photograph Index');
     return out;
   }
@@ -477,6 +517,7 @@
     let m;
     if ((m = /^tests\.more\.(\d+)\./.exec(path))) return { step: 'tests', tab: 'iccp:' + (+m[1] + 1), sel };
     if ((m = /^tests\.mgps\.(\d+)\./.exec(path))) return { step: 'tests', tab: 'mgps:' + m[1], sel };
+    if (/^sv\./.test(path)) return { step: 'tests', tab: 'sv:0', sel: `${sel}, #svPick` };
     if (/^tests\.cellPlot/.test(path)) return { step: 'tests', tab: 'iccp:0', sel: `${sel}, .cposes` };
     if (/^tests\./.test(path)) return { step: 'tests', tab: 'iccp:0', sel };
     if (/^(iccpUnits|mgpsUnits)\./.test(path)) return { step: 'systems', sel };
@@ -502,7 +543,7 @@
         bad.filter((r) => !isEarthRow(r.no) && !/n\/a/i.test(r.type || '')).forEach((r) => lowIns(`${L} ${String(r.no).toLowerCase()}`, r.value));
         return;
       }
-      const a = t.auto || {}, bits = [has(a.output) && `${withUnit(a.output, '%')} output`, has(a.current) && withUnit(a.current, 'A'), has(a.voltage) && withUnit(a.voltage, 'V')].filter(Boolean);
+      const sets = autoSets(t), a = (sets[sets.length - 1] || {}).au || {}, bits = [has(a.output) && `${withUnit(a.output, '%')} output`, has(a.current) && withUnit(a.current, 'A'), has(a.voltage) && withUnit(a.voltage, 'V')].filter(Boolean);
       if (bits.length > 1) con.push(`The ${L} system was tested in automatic mode at ${bits.length > 2 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits.join(' and ')}.`);
       const ins = [...(t.backEmf || []).map((r) => [`${L} anode ${r.n}`, r.res]), ...(t.refCells || []).map((r) => [`${L} reference cell ${r.n}`, r.res])].filter((x) => has(x[1]));
       const badI = ins.filter((x) => insulationProblem(x[1]));
@@ -537,6 +578,7 @@
       if (rs.length && !bad.length) con.push(`The displayed and measured currents agree on all ${nm} anodes tested.`);
       bad.forEach((r) => { con.push(`${nm} anode ${r[0]} displayed ${r[1]} A but measured ${r[2]} A.`); rec.push(`Investigate the output of ${nm} anode ${r[0]}, where the displayed and measured currents do not agree.`); });
     });
+    if (svOn(job, 'work') && sectionOn(job, 'svNeed')) ((job.sv || {}).need || []).forEach((r) => { if (has(r.p)) rec.push(`Supply and fit ${has(r.q) ? r.q + ' × ' : ''}${String(r.p).trim()}${has(r.f) ? ` for the ${String(r.f).trim()}` : ''}.`); });
     return { conclusion: con, recommendations: rec };
   }
   const REF = () => (g.Brand ? g.Brand.ref() : 'Job reference');
@@ -563,6 +605,7 @@
 
     // Empty sections print as a bare heading
     const anyText = (re) => Object.entries(job.text || {}).some(([k, val]) => re.test(k.split('@')[0]) && String(val || '').trim());
+    SV_PARTS.forEach(([k, lab]) => { if (svOn(job, k) && !svSection(job, k) && !(k === 'work' && (svSection(job, 'need') || (job.spares || []).some((r) => r[1])))) out.push({ level: 'info', where: 'Service details', msg: `${lab} is ticked but empty, so it is left out`, go: goTo('sv.' + k) }); });
     if (sectionOn(job, 'findings') && !anyText(/^findings/)) out.push({ level: 'warn', where: 'Findings on Arrival', msg: 'Nothing written yet', go: goTo('text.findings') });
     if (sectionOn(job, 'conclusion') && !anyText(/^conclusion$/)) out.push({ level: 'warn', where: 'Conclusion', msg: 'Nothing written yet. Suggestions from your results are under the box', go: goTo('text.conclusion') });
     if (sectionOn(job, 'recommendations') && !anyText(/^recommendations$/)) out.push({ level: 'warn', where: 'Recommendations', msg: 'Nothing written yet', go: goTo('text.recommendations') });
@@ -709,7 +752,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, suggest, lintText,
   };

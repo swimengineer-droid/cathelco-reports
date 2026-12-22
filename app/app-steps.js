@@ -119,13 +119,14 @@
   }
   function curTab() {
     const j = S.job, tabs = [];
+    if (RC.isService(j)) tabs.push({ id: 'sv:0', label: 'Service' });
     if (j.include.iccp) (j.iccpUnits || [{}]).forEach((u, i) => tabs.push({ id: 'iccp:' + i, label: (j.iccpUnits || []).length > 1 ? (u.title || 'ICCP UNIT ' + (i + 1)) : 'ICCP' }));
     if (j.include.mgps) (j.mgpsUnits || [{}]).forEach((u, i) => tabs.push({ id: 'mgps:' + i, label: (j.mgpsUnits || []).length > 1 ? (u.title || 'MGPS UNIT ' + (i + 1)) : 'MGPS' }));
     if (!tabs.find((t) => t.id === S.testTab)) S.testTab = tabs.length ? tabs[0].id : null;
     return { tabs, id: S.testTab };
   }
   /** Test values of the unit selected on the Tests page (used by the fill buttons). */
-  function curTests() { const { id } = curTab(); const [k, i] = (id || 'iccp:0').split(':'); return k === 'iccp' ? unitTests(S.job, +i) : mgpsTests(S.job, +i); }
+  function curTests() { const { id } = curTab(); const [k, i] = (!id || id === 'sv:0' ? 'iccp:0' : id).split(':'); return k === 'iccp' ? unitTests(S.job, +i) : mgpsTests(S.job, +i); }
   /** Short button labels; sentences that start the same show where they differ. */
   function chipLabels(list) {
     const short = (x) => (x.length > 48 ? x.slice(0, 46) + '…' : x);
@@ -161,7 +162,8 @@
     const bar = tabs.length > 1 ? `<div class="seg tabstick" style="margin-bottom:12px;flex-wrap:wrap">${tabs.map((t) => `<button data-act="testtab" data-tab="${t.id}" class="${t.id === id ? 'on' : ''}">${esc(t.label)}</button>`).join('')}</div>` : '';
     const [k, i] = id.split(':');
     let html;
-    if (k === 'iccp') { unitTests(j, +i); if (window.__autofill) window.__autofill(); html = iccpTestsHtml(baseOf(+i)); }
+    if (k === 'sv') html = window.ServiceTab.html();
+    else if (k === 'iccp') { unitTests(j, +i); if (window.__autofill) window.__autofill(); html = iccpTestsHtml(baseOf(+i)); }
     else html = mgpsTestsHtml(+i);
     const cp = j.type !== 'DD' && j.include.iccp && j.tests.cellPlot ? `<div class="card"><h2>Cell plot OFF / ON <span class="pill">whole hull</span></h2>${cellPlotHtml(j.tests)}</div>` : '';
     return bar + html + (k === 'iccp' ? cp : '');
@@ -189,6 +191,8 @@
         <p class="muted">Type values like <b>O.L.</b>, <b>&lt; 0.2</b> (Ω added), <b>19 MΩ</b>, <b>350 kΩ</b>. Flags turn red when a value is out of range.</p>`;
     }
     const nRef = Math.max(1, +t.refCount || 2);
+    const autoTable = (B0, t0, k, capK, def) => `${t0.auto2On ? `<label class="f"><span>Heading in the report</span><input data-b="${B0}.${capK}" value="${esc(t0[capK] == null ? def : t0[capK])}"></label>` : ''}<table class="ed"><tr><th>Output</th><th>Current</th><th>Voltage</th>${Array.from({ length: nRef }, (_, i) => `<th>Ref ${i + 1}</th>`).join('')}</tr>
+      <tr>${uin(`${B0}.${k}.output`, '%')}${uin(`${B0}.${k}.current`, 'A')}${uin(`${B0}.${k}.voltage`, 'V')}${refTds(`${B0}.${k}`)}</tr></table>`;
     const refTds = (base) => Array.from({ length: nRef }, (_, i) => uin(`${base}.refs.${i}`, 'mV', { neg: true })).join('');
     return `<div class="card"><h2>System checklist</h2><button class="btn blue sm" data-act="fillchecklist">Fill serial / size from ICCP unit</button>
       <table class="ed">${(t.checklist || []).map((c, i) => `<tr><td style="width:58%;font-size:13px">${esc((RC.CHECKLIST[i] || {}).q || c.q)}</td><td>${inp(`${B}.checklist.${i}.a`, { list: 'dl-cl-' + i })}${/\?$/.test((RC.CHECKLIST[i] || {}).q || '') ? `<div style="display:flex;gap:4px;margin-top:3px"><button class="btn ghost sm" data-act="setval" data-p="${B}.checklist.${i}.a" data-v="Yes">Yes</button><button class="btn ghost sm" data-act="setval" data-p="${B}.checklist.${i}.a" data-v="No">No</button></div>` : ''}</td></tr>`).join('')}</table></div>
@@ -201,8 +205,9 @@
       <h3>Earth continuity (must be &lt; 0.2 Ω)</h3><table class="ed"><tr><th>Earth check</th><th>Result</th><th></th></tr>${(t.earth || []).map((r, i) => `<tr><td>${inp(`${B}.earth.${i}.m`, { list: 'dl-earthm' })}</td>${uin(`${B}.earth.${i}.v`, 'Ω', { check: 'earth', list: 'dl-earth' })}${delBtn(`${B}.earth`, i)}</tr>`).join('')}</table></div>
       <div class="card"><h2>Testing continued</h2>
       <label class="f"><span>Number of reference cells shown on the display</span><select data-act-change="refcount">${[1, 2, 3, 4].map((n) => `<option ${n === nRef ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <h3>Automatic mode</h3><table class="ed"><tr><th>Output</th><th>Current</th><th>Voltage</th>${Array.from({ length: nRef }, (_, i) => `<th>Ref ${i + 1}</th>`).join('')}</tr>
-      <tr>${uin(`${B}.auto.output`, '%')}${uin(`${B}.auto.current`, 'A')}${uin(`${B}.auto.voltage`, 'V')}${refTds(`${B}.auto`)}</tr></table>
+      <h3>Automatic mode</h3>${autoTable(B, t, 'auto', 'auto1Cap', 'As found')}
+      <label class="tick opt"><input type="checkbox" data-bc="${B}.auto2On" ${t.auto2On ? 'checked' : ''}> Add a second set of results (before and after a repair or adjustment)</label>
+      ${t.auto2On ? autoTable(B, t, 'auto2', 'auto2Cap', 'After repair or adjustment') : ''}
       <h3>Manual mode</h3><table class="ed"><tr><th>%</th><th>Voltage</th><th>Current</th>${Array.from({ length: nRef }, (_, i) => `<th>Ref ${i + 1}</th>`).join('')}</tr>
       ${(t.manual || []).map((r, i) => `<tr><td style="width:44px;text-align:center"><b>${r.pct}</b></td>${uin(`${B}.manual.${i}.v`, 'V')}${uin(`${B}.manual.${i}.a`, 'A')}${refTds(`${B}.manual.${i}`)}</tr>`).join('')}</table>
       <div class="btns" style="margin:4px 0 8px"><span class="addpct"><input id="manPct" inputmode="decimal" placeholder="%" aria-label="New row %"><button class="btn ghost sm" data-act="manadd" data-p="${B}.manual">+ Row at this %</button></span>
@@ -213,7 +218,10 @@
       <h3>Load share at 20 %</h3><table class="ed"><tr><th>Anode</th><th>Load</th><th></th></tr>${(t.loadShare || []).map((r, i) => `<tr><td>${inp(`${B}.loadShare.${i}.n`)}</td>${uin(`${B}.loadShare.${i}.a`, 'A')}${delBtn(`${B}.loadShare`, i)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addobj" data-p="${B}.loadShare" data-tpl='{"n":"Anode","a":""}'>+ Anode</button>
       <button class="btn blue sm" data-act="fillanodes">Set anode rows from hull equipment</button>
-      <p class="muted">System alarm and cofferdam comments are on the Text step.</p></div>`;
+      <p class="muted">System alarm and cofferdam comments are on the Text step.</p>
+      <h3>Tests that couldn’t be done</h3><p class="muted" style="margin-top:0">Optional. Tick a test to say why it has no results.</p>
+      <div class="naticks">${[['auto', 'Automatic mode'], ['load', 'Load share'], ['alarm', 'System alarm']].map(([k, l]) => `<label class="tick"><input type="checkbox" data-bc="${B}.na.${k}" ${(t.na || {})[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      ${Object.values(t.na || {}).some(Boolean) ? `<label class="f"><span>The report says</span><input data-b="${B}.naText" value="${esc(t.naText == null ? RC.NA_TEXT : t.naText)}"></label>` : ''}</div>`;
   }
 
   // ---------- SIGN-OFF ----------

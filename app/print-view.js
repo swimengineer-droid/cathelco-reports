@@ -118,7 +118,7 @@
     // Purpose, Findings and the System Descriptions each get pages of their own: new page before them and before whatever follows.
     const SOLO = /^(Purpose of Attendance|Findings on Arrival|ICCP: System Description|MGPS: System Description)$/;
     let brk = false;
-    const h1 = (s, pb) => { const solo = SOLO.test(s); const b = !!pb || brk || solo; brk = solo; return `<h1 class="${b ? 'pb' : ''}">${esc(s)}</h1>`; };
+    const h1 = (s, pb, join) => { const solo = SOLO.test(s); const b = !join && (!!pb || brk || solo); brk = solo; return `<h1 class="${b ? 'pb' : ''}">${esc(s)}</h1>`; };
     const typeTitle = { DD: 'DRY DOCK ATTENDANCE', RCV: 'RECOMMISSIONING VISIT', INS: 'SERVICE ATTENDANCE' }[job.type];
     const sysTitle = inc.iccp && inc.mgps ? 'ICCP AND MGPS' : inc.iccp ? 'ICCP' : 'MGPS';
     const att = String(cov.attendanceType || '').trim();
@@ -150,7 +150,7 @@
       const intro = h1('MGPS: System Description', true) + '<p>The MGPS comprises the following equipment:</p>';
       const split = descUnits('mgpsUnits', 'mgpsDesc', 'mgps_unit', (u) => { const an = (u.anodes || []).filter((r) => r[0]); return an.length ? dt('MGPS ANODES', ['Anode no.', 'Equipment type'], an.map((r) => r.map((c) => R.tidyUnits(c)))) : ''; }, intro);
       if (!split) o += blocks(TX('mgpsDesc', 0)) + noteU('mgpsDesc', 0); };
-    const findings = () => { if (!ON('findings')) return; o += h1('Findings on Arrival') + blocks(t.findings);
+    const findings = () => { if (!ON('findings')) return; o += h1('Findings on Arrival', false, !!R.svSection(job, 'fault') && ON('svFault')) + blocks(t.findings);
       for (const [on, kind, key, lab] of [[inc.iccp, 'iccpUnits', 'findingsIccp', 'ICCP'], [inc.mgps, 'mgpsUnits', 'findingsMgps', 'MGPS']]) {
         if (!on) continue;
         if (!isMulti(kind) || !SPL(key)) { if (TX(key, 0)) o += `<h2>${lab}</h2>` + blocks(TX(key, 0)); continue; }
@@ -209,8 +209,19 @@
       });
       if (!split) o += blocks(TX('mgpsTesting', 0));
     };
-    const spares = () => { const sp = (job.spares || []).filter((r) => r[1]); if (sp.length && ON('spares')) o += h1('Spares Used') + dt('SPARES USED', ['Qty', 'Description'], sp); };
-    const closing = (pb) => { o += (ON('conclusion') ? h1('Conclusion', pb) + blocks(t.conclusion, { list: true }) : '') + (ON('recommendations') ? h1('Recommendations', pb && !ON('conclusion')) + blocks(t.recommendations, { list: true }) : '') + `${g.Brand.get().contact.trim() ? `<p>Please contact ${rich(g.Brand.get().contact.trim())} for any further spares or service.</p>` : ''}`; };
+    /** Service and fault-finding sections (off unless ticked). */
+    const svc = (k, title, key, pb) => {
+      const s = R.svSection(job, k); if (!s || (key && !ON(key))) return;
+      if (title) o += h1(title, pb);
+      s.forEach((x) => { o += x.head ? dt(x.title, x.head, x.rows.map((r) => r.map((c) => (c && c.t != null ? { t: c.t, b: true, red: c.bad } : c)))) : blocks(x.text); });
+    };
+    const spares = () => {
+      svc('work', 'Work Carried Out', 'svWork');
+      const sp = (job.spares || []).filter((r) => r[1]), src = R.svOn(job, 'work') && sp.some((r) => nzs(r[2]));
+      if (sp.length && ON('spares')) o += h1('Spares Used') + dt('SPARES USED', ['Qty', 'Description', ...(src ? ['Where from'] : [])], sp.map((r) => (src ? [r[0], r[1], r[2]] : r.slice(0, 2))));
+      svc('need', 'Parts Required', 'svNeed');
+    };
+    const closing = (pb) => { if (ON('conclusion')) { o += h1('Conclusion', pb); svc('status'); o += blocks(t.conclusion, { list: true }); } o += (ON('recommendations') ? h1('Recommendations', pb && !ON('conclusion')) + blocks(t.recommendations, { list: true }) : '') + `${g.Brand.get().contact.trim() ? `<p>Please contact ${rich(g.Brand.get().contact.trim())} for any further spares or service.</p>` : ''}`; };
 
     if (ON('purpose')) o += h1('Purpose of Attendance', true) + blocks(t.purpose);
     if (job.type === 'DD') {
@@ -242,12 +253,12 @@
       spares(); closing(false);
       const add = ph('additional'); if (add.length && ON('additional')) o += h1('Additional Pictures', true) + add.map((p) => prow(p)).join('');
     } else {
-      iccpDesc(false); mgpsDesc(); findings();
+      iccpDesc(false); mgpsDesc(); svc('fault', 'Reported Fault', 'svFault', true); findings(); svc('tests', 'Fault Finding', 'svTests');
       if (inc.iccp) {
         const nz = (v) => String(v == null ? '' : v).trim() !== '';
         const iccpList = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
         const TKEYS = ['testing', 'autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'];
-        const has = (x) => x && [...(x.mains || []).map((r) => r.v), ...(x.backEmf || []).flatMap((r) => [r.emf, r.res]), ...(x.refCells || []).flatMap((r) => [r.pot, r.res]), ...(x.earth || []).map((r) => r.v), ...(x.checklist || []).map((c) => c.a), ...Object.values(x.auto || {}).flat(), ...(x.manual || []).flatMap((r) => [r.v, r.a, ...(r.refs || [])]), ...(x.loadShare || []).map((r) => r.a)].some(nz);
+        const has = (x) => x && [...(x.mains || []).map((r) => r.v), ...(x.backEmf || []).flatMap((r) => [r.emf, r.res]), ...(x.refCells || []).flatMap((r) => [r.pot, r.res]), ...(x.earth || []).map((r) => r.v), ...(x.checklist || []).map((c) => c.a), ...Object.values(x.auto || {}).flat(), ...(x.manual || []).flatMap((r) => [r.v, r.a, ...(r.refs || [])]), ...(x.loadShare || []).map((r) => r.a), ...(x.auto2On ? Object.values(x.auto2 || {}).flat() : []), ...['auto', 'load', 'alarm'].map((k) => R.naLine(x, k))].some(nz);
         const cand = iccpList.map((uu, ui) => ({ uu, ui, tt: (ui ? (tests.more || [])[ui - 1] : tests) || {} }));
         let shown = cand.filter(({ ui, tt }) => has(tt) || TKEYS.some((k) => SPL(k) && nz(TX(k, ui))));
         if (!shown.length && TKEYS.some((k) => nz(TX(k, 0)))) shown = [cand[0]];
@@ -278,16 +289,15 @@
           if (earthOn) o += dt('EARTH CONTINUITY', ['Earth check', 'Result'], tt.earth.filter((r) => nz(r.v)).map((r) => [r.m, { t: R.withUnit(r.v, 'Ω'), red: !!R.earthProblem(r.v) }]));
           o += blocks(TU('testing'));
           const nRef = Math.max(1, +tt.refCount || 2), refH = Array.from({ length: nRef }, (_, i) => `Ref. cell ${i + 1}`);
-          const au = tt.auto || {};
-          const autoOn = [au.output, au.current, au.voltage, ...(au.refs || [])].some(nz);
+          const autoS = R.autoSets(tt), autoOn = autoS.length > 0, NA = (k, on) => { const x = on ? '' : R.naLine(tt, k); return x ? `<p>${esc(x)}</p>` : ''; };
           const manRows = (tt.manual || []).filter((r) => [r.v, r.a, ...(r.refs || [])].some(nz));
           const manNA = !manRows.length && R.manualNA(tt);
           const loadRows = (tt.loadShare || []).filter((r) => nz(r.a));
           if (autoOn || manRows.length || manNA || loadRows.length || ['autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'].some((k) => nz(TU(k)))) head(true);
-          if (autoOn || nz(TU('autoMode'))) o += '<h2>Automatic mode tests</h2>' + (autoOn ? '<p class="kn">The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:</p>' + dt(null, ['Output', 'Current', 'Voltage', ...refH], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]]) : '') + blocks(TU('autoMode'));
+          if (autoOn || NA('auto', autoOn) || nz(TU('autoMode'))) o += '<h2>Automatic mode tests</h2>' + NA('auto', autoOn) + (autoOn ? '<p class="kn">The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:</p>' + autoS.map(({ au, cap }) => (nz(cap) ? `<p class="lead">${esc(cap)}:</p>` : '') + dt(null, ['Output', 'Current', 'Voltage', ...refH], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]])).join('') : '') + blocks(TU('autoMode'));
           if (manRows.length || manNA || nz(TU('manualMode'))) o += '<h2>Manual mode tests</h2>' + (manNA ? `<p>${esc(manNA)}</p>` : '') + (manRows.length ? '<p class="kn">The system was then switched into manual mode to further test its functionality.</p>' + dt(null, ['System %', 'Voltage', 'Current', ...refH], manRows.map((r) => [String(r.pct), R.withUnit(r.v, 'V'), R.withUnit(r.a, 'A'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((r.refs || [])[i], 'mV'))])) : '') + (tt.manualGraph && manRows.length ? `<div class="keep">${manualGraph(tt, ui)}${blocks(TU('manualMode'))}</div>` : blocks(TU('manualMode'))); // graph and its comments stay on one page
-          if (loadRows.length || nz(TU('loadShare'))) o += '<h2>Load share test at 20 %</h2>' + (loadRows.length ? '<p class="kn">With the system operating at 20 %, the following loads were recorded at each anode:</p>' + dt(null, ['Anode', 'Load'], loadRows.map((r) => [r.n, R.withUnit(r.a, 'A')])) : '') + blocks(TU('loadShare'));
-          if (nz(TU('alarm'))) o += '<h2>System alarm</h2>' + blocks(TU('alarm'));
+          if (loadRows.length || NA('load', loadRows.length) || nz(TU('loadShare'))) o += '<h2>Load share test at 20 %</h2>' + NA('load', loadRows.length) + (loadRows.length ? '<p class="kn">With the system operating at 20 %, the following loads were recorded at each anode:</p>' + dt(null, ['Anode', 'Load'], loadRows.map((r) => [r.n, R.withUnit(r.a, 'A')])) : '') + blocks(TU('loadShare'));
+          if (nz(TU('alarm')) || NA('alarm', 0)) o += '<h2>System alarm</h2>' + (nz(TU('alarm')) ? blocks(TU('alarm')) : NA('alarm', 0));
           if (nz(TU('cofferdams'))) o += `<h2>${esc(job.cofferdamTitle || 'Cofferdams')}</h2>` + blocks(TU('cofferdams'));
         });
       }

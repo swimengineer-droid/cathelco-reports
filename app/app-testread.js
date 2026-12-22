@@ -13,6 +13,7 @@
   const tab = () => { const tabs = []; const j = S.job;
     if (j.include.iccp) (j.iccpUnits || [{}]).forEach((u, i) => tabs.push('iccp:' + i));
     if (j.include.mgps) (j.mgpsUnits || [{}]).forEach((u, i) => tabs.push('mgps:' + i));
+    if (S.testTab === 'sv:0') return null;
     const id = tabs.includes(S.testTab) ? S.testTab : tabs[0]; if (!id) return null;
     const [k, i] = id.split(':'); return { id, kind: k, ui: +i }; };
   const baseOf = (ui) => (ui === 0 ? 'tests' : `tests.more.${ui - 1}`);

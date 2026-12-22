@@ -350,6 +350,12 @@ ul.dots li::before{content:'';position:absolute;left:7px;top:9px;width:6px;heigh
 .aimodels{max-height:230px;overflow:auto}.chip.on{background:var(--hull);color:#fff;border-color:var(--hull)}
 
 /* Company header and footer */
+.svpick{display:grid;gap:4px}.svpick .tick{align-items:flex-start;padding:8px 0;border-top:1px solid var(--rule)}.svpick small{display:block;color:#5F6B7A;font-size:14px}
+.svrow{border:1px solid var(--rule);border-radius:8px;padding:10px;margin:0 0 10px;display:grid;gap:8px;align-items:end}.svrow .f,.svrow .btn{margin:0}.svrow>.btn{justify-self:end}
+.svhalf{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}.svrow select,.f select{width:100%}
+.svrow.part{grid-template-columns:64px 1fr}.svrow.part>:nth-child(3){grid-column:1/-1}.svrow.part>.btn{grid-column:1/-1}
+@media(min-width:660px){.svrow.two{grid-template-columns:1fr 2fr auto}.svrow.part{grid-template-columns:70px 2fr 2fr auto}.svrow.part>:nth-child(3),.svrow.part>.btn{grid-column:auto}}
+.naticks{display:flex;flex-wrap:wrap;gap:4px 18px}
 #coPrev{border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:#fff;margin:0 0 6px}
 .copage{position:relative;width:210mm;background:#fff}
 .copage i{display:block;height:2.2mm;background:#E1E6EC;border-radius:1mm;margin-top:3mm}.cot{font:bold 14pt Arial;color:#0B2A5B;border-bottom:1pt solid #3E8ED0;padding-bottom:2pt}
@@ -437,6 +443,7 @@ input[type=range]{padding:0;border:0;accent-color:var(--hull)}
 <script src="app-aiset.js"></script>
 <script src="app-brand.js"></script>
 <script src="app-steps.js"></script>
+<script src="app-service.js"></script>
 <script src="app-events.js"></script>
 <script src="app-sysread.js"></script>
 <script src="app-photonotes.js"></script>

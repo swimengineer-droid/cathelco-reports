@@ -248,7 +248,7 @@
       j.id = 'job-' + Date.now().toString(36); j.created = j.updated = new Date().toISOString();
       j.dateStart = new Date().toISOString().slice(0, 10); j.dateEnd = '';
       j.photos = []; j.signoff = {}; j.cover.caRef = ''; j.cover.yourRef = '';
-      j.tests = D.newTests(j.type); delete j.madeAt; delete j.status; delete j.visited; delete j.aiUsed;
+      j.tests = D.newTests(j.type); delete j.sv; delete j.madeAt; delete j.status; delete j.visited; delete j.aiUsed;
       j.unconfirmed = copiedPaths(j).concat(['cover.location', 'cover.customer']);
       await Store.put('jobs', j); toast('Copied – system details marked "check me", photos, tests, dates and references cleared.'); await A.openJob(j.id);
     },
@@ -332,6 +332,8 @@
     delrow(b) {
       const a = getP(S.job, b.dataset.p); const i = +b.dataset.i; a.splice(i, 1); reindexUnconfirmed(b.dataset.p, i);
       if (b.dataset.p === 'iccpUnits' || b.dataset.p === 'mgpsUnits') {
+        const st = (S.job.sv || {}).status, kd = b.dataset.p.slice(0, 4); // a unit's final status moves with it
+        if (st) for (let u = i; u <= a.length; u++) { if (st[kd + (u + 1)]) st[kd + u] = st[kd + (u + 1)]; else delete st[kd + u]; }
         S.job.photos.forEach((p) => { if (ST.unitKind(p.section) !== b.dataset.p) return; const u = p.unit || 0; if (u === i) p.unit = 0; else if (u > i) p.unit = u - 1; });
         ST.normaliseOrder(S.job);
         const TXT = S.job.text, n0 = a.length + 1;

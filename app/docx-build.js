@@ -163,7 +163,7 @@
     // Purpose, Findings and the System Descriptions each get pages of their own: new page before them and before whatever follows.
     const SOLO = /^(Purpose of Attendance|Findings on Arrival|ICCP: System Description|MGPS: System Description)$/;
     let brk = false;
-    const h1 = (t2, pb) => { const solo = SOLO.test(t2); const b = !!pb || brk || solo; brk = solo; return H1(t2, b); };
+    const h1 = (t2, pb, join) => { const solo = SOLO.test(t2); const b = !join && (!!pb || brk || solo); brk = solo; return H1(t2, b); };
     const SEC_ORDER = ((g.AppData && g.AppData.PHOTO_SECTIONS && g.AppData.PHOTO_SECTIONS[job.type]) || []).map((x) => x.key);
     job.photos = R.orderPhotos(job, job.photos || [], SEC_ORDER);
     const I = makeImages();
@@ -304,7 +304,7 @@
     };
     const findings = () => {
       if (!ON('findings')) return;
-      out.push(h1('Findings on Arrival'));
+      out.push(h1('Findings on Arrival', false, !!R.svSection(job, 'fault') && ON('svFault')));
       out.push(blocks(t.findings));
       for (const [on, kind, key, lab] of [[inc.iccp, 'iccpUnits', 'findingsIccp', 'ICCP'], [inc.mgps, 'mgpsUnits', 'findingsMgps', 'MGPS']]) {
         if (!on) continue;
@@ -372,14 +372,24 @@
       });
       if (!split) out.push(blocks(TX('mgpsTesting', 0)));
     };
+    /** Service and fault-finding sections (off unless ticked). */
+    const svc = (k, title, key, pb) => {
+      const s = R.svSection(job, k); if (!s || (key && !ON(key))) return;
+      if (title) out.push(h1(title, pb));
+      s.forEach((x) => out.push(x.head ? dataTable(x.title, x.head, x.rows.map((r) => r.map((c) => (c && c.t != null ? { t: c.t, b: true, color: c.bad ? C.red : null } : c))), x.w) : blocks(x.text)));
+    };
     const spares = () => {
+      svc('work', 'Work Carried Out', 'svWork'); sparesTable(); svc('need', 'Parts Required', 'svNeed');
+    };
+    const sparesTable = () => {
       const sp = (job.spares || []).filter((r) => r[1]);
       if (!sp.length || !ON('spares')) return;
       out.push(h1('Spares Used'));
-      out.push(dataTable('SPARES USED', ['Qty', 'Description'], sp, [1400, 7627]));
+      if (R.svOn(job, 'work') && sp.some((r) => nzs(r[2]))) out.push(dataTable('SPARES USED', ['Qty', 'Description', 'Where from'], sp.map((r) => [r[0], r[1], r[2] || '\u2013']), [1100, 4927, 3000]));
+      else out.push(dataTable('SPARES USED', ['Qty', 'Description'], sp.map((r) => r.slice(0, 2)), [1400, 7627]));
     };
     const closing = (pbConclusion) => {
-      if (ON('conclusion')) { out.push(h1('Conclusion', pbConclusion)); out.push(blocks(t.conclusion, false, { list: true })); }
+      if (ON('conclusion')) { out.push(h1('Conclusion', pbConclusion)); svc('status'); out.push(blocks(t.conclusion, false, { list: true })); }
       if (ON('recommendations')) { out.push(h1('Recommendations', pbConclusion && !ON('conclusion'))); out.push(blocks(t.recommendations, false, { list: true })); }
       if (g.Brand.get().contact.trim()) out.push(body(`Please contact ${g.Brand.get().contact.trim()} for any further spares or service.`, { before: 120 }));
     };
@@ -431,12 +441,14 @@
       if (ON('purpose')) { out.push(h1('Purpose of Attendance', true)); out.push(blocks(t.purpose)); }
       iccpDesc(false);
       mgpsDesc(true);
+      svc('fault', 'Reported Fault', 'svFault', true);
       findings();
+      svc('tests', 'Fault Finding', 'svTests');
       if (inc.iccp) {
         const nz = (v) => String(v == null ? '' : v).trim() !== '';
         const iccpList = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
         const TKEYS = ['testing', 'autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'];
-        const has = (x) => x && [...(x.mains || []).map((r) => r.v), ...(x.backEmf || []).flatMap((r) => [r.emf, r.res]), ...(x.refCells || []).flatMap((r) => [r.pot, r.res]), ...(x.earth || []).map((r) => r.v), ...(x.checklist || []).map((c) => c.a), ...Object.values(x.auto || {}).flat(), ...(x.manual || []).flatMap((r) => [r.v, r.a, ...(r.refs || [])]), ...(x.loadShare || []).map((r) => r.a)].some(nz);
+        const has = (x) => x && [...(x.mains || []).map((r) => r.v), ...(x.backEmf || []).flatMap((r) => [r.emf, r.res]), ...(x.refCells || []).flatMap((r) => [r.pot, r.res]), ...(x.earth || []).map((r) => r.v), ...(x.checklist || []).map((c) => c.a), ...Object.values(x.auto || {}).flat(), ...(x.manual || []).flatMap((r) => [r.v, r.a, ...(r.refs || [])]), ...(x.loadShare || []).map((r) => r.a), ...(x.auto2On ? Object.values(x.auto2 || {}).flat() : []), ...['auto', 'load', 'alarm'].map((k) => R.naLine(x, k))].some(nz);
         const cand = iccpList.map((uu, ui) => ({ uu, ui, tt: (ui ? (tests.more || [])[ui - 1] : tests) || {} }));
         let shown = cand.filter(({ ui, tt }) => has(tt) || TKEYS.some((k) => R.isSplit(job, k) && nz(TX(k, ui))));
         if (!shown.length && TKEYS.some((k) => nz(TX(k, 0)))) shown = [cand[0]];
@@ -475,18 +487,18 @@
           const nRef = Math.max(1, +tt.refCount || 2);
           const refHdr = Array.from({ length: nRef }, (_, i) => `Ref. cell ${i + 1}`);
           const cw = (n) => { const w = Math.floor(W / n); return Array.from({ length: n }, (_, i) => (i === n - 1 ? W - w * (n - 1) : w)); };
-          const au = tt.auto || {};
-          const autoOn = [au.output, au.current, au.voltage, ...(au.refs || [])].some(nz);
+          const autoS = R.autoSets(tt), autoOn = autoS.length > 0, NA = (k, on) => (on ? '' : R.naLine(tt, k)); // "not applicable" only where there are no results
           const manRows = (tt.manual || []).filter((r) => [r.v, r.a, ...(r.refs || [])].some(nz));
           const manNA = !manRows.length && R.manualNA(tt);
           const loadRows = (tt.loadShare || []).filter((r) => nz(r.a));
           const runOn = autoOn || manRows.length || manNA || loadRows.length || ['autoMode', 'manualMode', 'loadShare', 'alarm', 'cofferdams'].some((k) => nz(TU(k)));
           if (runOn) head(true);
-          if (autoOn || nz(TU('autoMode'))) {
+          if (autoOn || NA('auto', autoOn) || nz(TU('autoMode'))) {
             out.push(h2('Automatic mode tests'));
+            if (NA('auto', autoOn)) out.push(body(NA('auto', autoOn)));
             if (autoOn) {
               out.push(body('The cables were reconnected, the panel switched on and placed into automatic mode, and the following display results were recorded:', { keepNext: true }));
-              out.push(dataTable(null, ['Output', 'Current', 'Voltage', ...refHdr], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]], cw(3 + nRef)));
+              autoS.forEach(({ au, cap }) => { if (nz(cap)) out.push(body('**' + cap.trim() + ':**', { keepNext: true })); out.push(dataTable(null, ['Output', 'Current', 'Voltage', ...refHdr], [[R.withUnit(au.output, '%'), R.withUnit(au.current, 'A'), R.withUnit(au.voltage, 'V'), ...Array.from({ length: nRef }, (_, i) => R.withUnit((au.refs || [])[i], 'mV'))]], cw(3 + nRef))); });
             }
             out.push(blocks(TU('autoMode')));
           }
@@ -501,15 +513,16 @@
             }
             out.push(blocks(TU('manualMode')));
           }
-          if (loadRows.length || nz(TU('loadShare'))) {
+          if (loadRows.length || NA('load', loadRows.length) || nz(TU('loadShare'))) {
             out.push(h2('Load share test at 20 %'));
+            if (NA('load', loadRows.length)) out.push(body(NA('load', loadRows.length)));
             if (loadRows.length) {
               out.push(body('With the system operating at 20 %, the following loads were recorded at each anode:', { keepNext: true }));
               out.push(dataTable(null, ['Anode', 'Load'], loadRows.map((r) => [r.n, R.withUnit(r.a, 'A')]), [4513, 4514]));
             }
             out.push(blocks(TU('loadShare')));
           }
-          if (nz(TU('alarm'))) { out.push(h2('System alarm')); out.push(blocks(TU('alarm'))); }
+          if (nz(TU('alarm')) || R.naLine(tt, 'alarm')) { out.push(h2('System alarm')); out.push(nz(TU('alarm')) ? blocks(TU('alarm')) : body(R.naLine(tt, 'alarm'))); }
           if (nz(TU('cofferdams'))) { out.push(h2(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(TU('cofferdams'))); }
         });
       }

@@ -35,6 +35,7 @@
   const details = () => `<ul class="ticks">
       <li><b>AI is switched off.</b> Nothing in this report is read, sorted or reworded by any AI service, and the buttons for it are gone.</li>
       <li><b>The app sends nothing.</b> While the report is open the browser blocks every outgoing connection the app could make. It works the same in flight mode.</li>
+      <li><b>Voice typing is off.</b> The browser would send your speech to Google to turn it into text, so the microphone buttons are gone.</li>
       <li><b>Stored only in this app, on this device.</b> The readings, notes, photos and on-board report are not uploaded, not added to your vessel records and not included in backups.</li>
       <li><b>Photos stay out of the gallery.</b> The camera button opens a camera inside the app, so gallery backup never sees them.</li>
       <li><b>No sharing or outside links.</b> The finished report can only be saved to this device.</li></ul>

@@ -358,6 +358,12 @@ ul.dots li::before{content:'';position:absolute;left:7px;top:9px;width:6px;heigh
 .loadpct{display:flex;align-items:center;gap:8px;margin:0 0 8px}.loadpct input{width:84px;text-align:center}
 .pickfrom .btn{flex:1 1 100%}
 .sysname{display:flex;align-items:center;gap:8px}.sysname select{width:auto}
+.vwrap{position:relative;display:block;width:100%;min-width:0}.vwrap textarea{padding-right:50px;width:100%}.vwrap.one input{padding-right:38px;width:100%}
+.vmic{position:absolute;right:4px;bottom:8px;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--blue);display:grid;place-items:center;padding:0;cursor:pointer}.vwrap.one .vmic{bottom:auto;top:50%;right:0;width:40px;transform:translateY(-50%)}
+.vmic.on{background:#A32A1F;color:#fff}
+#vbar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:680px;margin:0 auto;z-index:98;background:var(--hull);color:#fff;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(10,25,45,.35)}
+#vbar i{flex:none;width:36px;height:36px;border-radius:50%;background:#A32A1F;display:grid;place-items:center}#vbar div{flex:1;min-width:0}#vbar span{display:block;font-size:15px;max-height:4.2em;overflow:hidden}#vbar .btn{flex:none;margin:0;background:#fff;color:var(--hull)}
+@media(prefers-reduced-motion:no-preference){#vbar i{animation:vp 1.4s ease-in-out infinite}@keyframes vp{50%{box-shadow:0 0 0 8px rgba(163,42,31,.35)}}}
 .naticks{display:flex;flex-wrap:wrap;gap:4px 18px}
 #coPrev{border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:#fff;margin:0 0 6px}
 .copage{position:relative;width:210mm;background:#fff}
@@ -456,5 +462,6 @@ input[type=range]{padding:0;border:0;accent-color:var(--hull)}
 <script src="app-preview.js"></script>
 <script src="app-clear.js"></script>
 <script src="app-checkbar.js"></script>
+<script src="app-voice.js"></script>
 </body>
 </html>

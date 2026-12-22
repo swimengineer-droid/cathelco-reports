@@ -379,6 +379,8 @@
     const sets = [{ au: tt.auto || {}, cap: tt.auto1Cap == null ? 'As found' : tt.auto1Cap }, ...(tt.auto2On ? [{ au: tt.auto2 || {}, cap: tt.auto2Cap == null ? 'After repair or adjustment' : tt.auto2Cap }] : [])].filter((x) => full(x.au));
     return tt.auto2On ? sets : sets.map((x) => ({ au: x.au, cap: '' }));
   }
+  /** The output the load share test was run at: 20 % unless changed. */
+  const loadPct = (tt) => String((tt && tt.loadPct) == null ? '' : tt.loadPct).replace(/%/g, '').trim() || '20';
   const NA_TEXT = 'Not applicable due to the system being in fault.';
   /** The "not applicable" line for auto, load or alarm, when ticked. */
   const naLine = (tt, k) => (tt && tt.na && tt.na[k] ? svTxt(tt.naText == null ? NA_TEXT : tt.naText) || NA_TEXT : '');
@@ -752,7 +754,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, loadPct, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, suggest, lintText,
   };

@@ -6,7 +6,7 @@
   const { S, setP } = A;
   const main = document.getElementById('main');
   // Paths that are labels rather than readings, so Clear keeps them
-  const KEEP = /(\.(m|n|pos|no|group|title|type|manualNA|naText|auto1Cap|auto2Cap)$)|(^|\.)fields\.\d+\.0$|(^|\.)(hull|anodes)\.\d+\.0$|^photos\./;
+  const KEEP = /(\.(m|n|pos|no|group|title|type|manualNA|naText|loadPct|auto1Cap|auto2Cap)$)|(^|\.)fields\.\d+\.0$|(^|\.)(hull|anodes)\.\d+\.0$|^photos\./;
 
   const own = (card) => [...card.querySelectorAll('[data-b]')].filter((el) => el.closest('.card') === card);
   const clearable = (el) => el.tagName !== 'SELECT' && el.type !== 'checkbox' && el.type !== 'radio' && !el.disabled && !el.readOnly;

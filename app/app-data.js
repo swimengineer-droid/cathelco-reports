@@ -1,6 +1,6 @@
 /* Defaults, photo sections, quick captions and standard house-style text. Edit freely. */
 (function (g) {
-  g.APP_VERSION = '4.3.0';
+  g.APP_VERSION = '4.4.0';
   const N = '–';
 
   const JOB_TYPES = {

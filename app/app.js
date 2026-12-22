@@ -303,7 +303,7 @@
       <div class="row">${inp('cover.yourRef', { label: 'Your reference (PO no.)' })}${inp('cover.caRef', { label: Brand.ref() })}</div>
       <div class="row">${inp('cover.engineer', { label: 'Engineer' })}${inp('subtitle', { label: 'Cover subtitle (optional override)', ph: 'e.g. DRY DOCK ATTENDANCE · ICCP AND MGPS' })}</div></div>
       <div class="card"><h2>Vessel photo (cover)</h2>${vp ? `<img class="cover-photo" src="${vp}">` : '<p class="muted">No vessel photo yet.</p>'}
-      <div class="btns"><button class="btn" data-act="cam" data-sec="vessel">📷 Take photo</button><button class="btn ghost" data-act="gal" data-sec="vessel">🖼 Choose / upload</button>${vp ? '<button class="btn red sm" data-act="delvphoto">Remove</button>' : ''}
+      <div class="btns"><button class="btn" data-act="cam" data-sec="vessel">📷 Take photo</button>${galBtns('data-act="gal" data-sec="vessel"', 'Choose / upload')}${vp ? '<button class="btn red sm" data-act="delvphoto">Remove</button>' : ''}
       ${mil() ? '' : `<a class="btn ghost" href="${vf}" target="_blank" rel="noopener">🔎 Find on VesselFinder</a>`}</div>
       <p class="muted">${mil() ? 'Take it with the app’s camera to keep it out of the gallery. Check the ship is happy to be photographed.' : 'Use your own photo, or one you’re allowed to use. Photos on vessel-tracking sites belong to their photographers.'}</p></div>`;
   }
@@ -327,5 +327,12 @@
   }
 
   window.Views = Object.assign(window.Views || {}, { home: viewHome, start: viewStart, settings: viewSettings, job: stepJob, systems: stepSystems });
-  window.__app = { mil, aiOn, icons, S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
+  /* Chrome on Android opens Android's own photo picker when a button takes pictures only, and that never offers the Gallery app or Files.
+     One made-up extra type makes it show the full list instead. Other phones and computers already show both from one button. */
+  const android = /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0); // an open Fold can ask for desktop pages
+  const ANY = ',application/x-service-report-photo';
+  function openPicker(input, full) { input.accept = input.accept.replace(ANY, '') + (full ? ANY : ''); input.value = ''; input.click(); }
+  /** The buttons for choosing existing photos. attrs is what makes the button work on its page. */
+  const galBtns = (attrs, label) => (android ? `<button class="btn ghost" ${attrs}>🖼 Photos</button><button class="btn ghost" ${attrs} data-full="1">🖼 Gallery / files</button>` : `<button class="btn ghost" ${attrs}>🖼 ${label || 'Gallery'}</button>`);
+  window.__app = { mil, openPicker, galBtns, android, aiOn, icons, S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
 })();

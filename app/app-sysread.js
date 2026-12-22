@@ -22,7 +22,7 @@
     return `<div class="card"><h2>📷 Read system details from photos</h2>
       <p class="muted" style="margin-top:0">For one unit, use <b>📷 Read plate</b> on that unit below. Use this card for the hull-equipment schedule on the drawings, or several plates at once (up to 6 photos). ⁣AI⁣ reads them and you choose what to fill in. Filled values are marked "check me".</p>
       ${R.photos.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${thumbs}</div>` : ''}
-      <div class="btns"><button class="btn" data-sr="cam">📷 Camera</button><button class="btn ghost" data-sr="gal">🖼 Gallery</button>
+      <div class="btns"><button class="btn" data-sr="cam">📷 Camera</button>${A.galBtns('data-sr="gal"')}
       <button class="btn blue" data-sr="read" ${R.photos.length && key ? '' : 'disabled'}>✨ Read ${R.photos.length || ''} photo${R.photos.length === 1 ? '' : 's'}</button></div>
       ${key ? '' : '<p class="muted">Add an AI service in Settings to use this.</p>'}
       ${R.result && R.result.uncertain && R.result.uncertain.length ? `<div class="warn warn">⁣AI⁣ was unsure of: <b>${esc([].concat(R.result.uncertain).join(', '))}</b></div>` : ''}
@@ -295,9 +295,14 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
     if (a === 'unitcam') {
       if (!A.settings().apiKey) { A.toast('Add an AI service in Settings first.'); return; }
       R.unit = { kind: b.dataset.k, ui: +b.dataset.u, pending: true }; R.props = null; R.result = null;
-      input.value = ''; input.removeAttribute('capture'); input.click(); return;
+      input.removeAttribute('capture');
+      if (!A.android) { A.openPicker(input); return; }
+      const d = document.createElement('div'); d.className = 'sheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Photo of the rating plate');
+      d.innerHTML = A.icons(`<div class="sheet-in"><h2>Photo of the rating plate</h2><div class="btns pickfrom"><button type="button" class="btn" data-from="cam">📷 Camera</button><button type="button" class="btn ghost" data-from="gal">🖼 Photos</button><button type="button" class="btn ghost" data-from="full">🖼 Gallery / files</button><button type="button" class="btn ghost" data-from="">Cancel</button></div></div>`);
+      d.addEventListener('click', (ev) => { const f = ev.target.closest('[data-from]'); if (!f && ev.target !== d) return; d.remove(); const from = f ? f.dataset.from : ''; if (!from) { R.unit = null; return; } if (from === 'cam') input.setAttribute('capture', 'environment'); A.openPicker(input, from === 'full'); });
+      document.body.appendChild(d); d.querySelector('[data-from=cam]').focus(); return;
     }
-    if (a === 'cam' || a === 'gal') { R.unit = null; input.value = ''; if (a === 'cam') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture'); input.click(); return; }
+    if (a === 'cam' || a === 'gal') { R.unit = null; if (a === 'cam') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture'); A.openPicker(input, !!b.dataset.full); return; }
     if (a === 'del') { R.photos.splice(+b.dataset.i, 1); A.render(); return; }
     if (a === 'clear') { R.props = null; R.result = null; R.unit = null; A.render(); return; }
     if (a === 'read') {

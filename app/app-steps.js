@@ -71,7 +71,7 @@
       secs.map((s) => {
         const list = j.photos.map((p, i) => [p, i]).filter(([p]) => p.section === s.key);
         const units = unitsFor(j, s.key);
-        const btns = (u) => `<div class="btns"><button class="btn" data-act="cam" data-sec="${s.key}" data-unit="${u}">📷 Camera</button><button class="btn ghost" data-act="gal" data-sec="${s.key}" data-unit="${u}">🖼 Gallery</button></div>`;
+        const btns = (u) => `<div class="btns"><button class="btn" data-act="cam" data-sec="${s.key}" data-unit="${u}">📷 Camera</button>${A.galBtns(`data-act="gal" data-sec="${s.key}" data-unit="${u}"`)}</div>`;
         let body;
         if (units.length > 1) {
           body = units.map((u, ui) => {
@@ -215,7 +215,7 @@
       ${(t.manual || []).some((r) => [r.v, r.a, ...(r.refs || [])].some((x) => String(x || '').trim())) ? '' : `<label class="f"><span>Table empty – the report says (clear this box to say nothing)</span><input data-b="${B}.manualNA" value="${esc(RC.manualNA(t))}"></label>`}
       <label class="tick" style="margin:4px 0 8px"><input type="checkbox" data-bc="${B}.manualGraph" ${t.manualGraph ? 'checked' : ''}> Add a graph of these results to the report</label>
       ${t.manualGraph ? (() => { const g2 = RC.manualChartSVG(t.manual, nRef, 'Manual mode results'); return g2 ? `<div class="graph">${g2.svg.replace('<svg ', '<svg role="img" aria-label="Manual mode graph" ')}</div>` : '<p class="muted">The graph appears once at least two rows have readings.</p>'; })() : ''}
-      <h3>Load share at 20 %</h3><table class="ed"><tr><th>Anode</th><th>Load</th><th></th></tr>${(t.loadShare || []).map((r, i) => `<tr><td>${inp(`${B}.loadShare.${i}.n`)}</td>${uin(`${B}.loadShare.${i}.a`, 'A')}${delBtn(`${B}.loadShare`, i)}</tr>`).join('')}</table>
+      <h3>Load share</h3><label class="loadpct"><span>Tested at</span><input data-b="${B}.loadPct" value="${esc(t.loadPct == null ? '20' : t.loadPct)}" inputmode="decimal" placeholder="20" aria-label="Load share test output in percent"><span>% output</span></label><table class="ed"><tr><th>Anode</th><th>Load</th><th></th></tr>${(t.loadShare || []).map((r, i) => `<tr><td>${inp(`${B}.loadShare.${i}.n`)}</td>${uin(`${B}.loadShare.${i}.a`, 'A')}${delBtn(`${B}.loadShare`, i)}</tr>`).join('')}</table>
       <button class="btn ghost sm" data-act="addobj" data-p="${B}.loadShare" data-tpl='{"n":"Anode","a":""}'>+ Anode</button>
       <button class="btn blue sm" data-act="fillanodes">Set anode rows from hull equipment</button>
       <p class="muted">System alarm and cofferdam comments are on the Text step.</p>
@@ -231,7 +231,7 @@
     const s = A.settings();
     return `<div class="card"><h2>Onboard Service Report (sign-off sheet)</h2>
       ${th ? `<img class="cover-photo" src="${th}">` : '<p class="muted">Photograph the signed sheet flat, filling the frame.</p>'}
-      <div class="btns"><button class="btn" data-act="cam" data-sec="signoff">📷 Photograph sheet</button><button class="btn ghost" data-act="gal" data-sec="signoff">🖼 Choose</button>
+      <div class="btns"><button class="btn" data-act="cam" data-sec="signoff">📷 Photograph sheet</button>${A.galBtns('data-act="gal" data-sec="signoff"', 'Choose')}
       <button class="btn blue" data-act="readsignoff" ${so.photoId && s.apiKey ? '' : 'disabled'}>✨ Read with ⁣AI⁣</button></div>
       <p class="muted">${s.apiKey ? 'Needs signal. Check every field afterwards.' : 'Add an AI service in Settings to read the sheet automatically; otherwise type the fields below.'}</p>
       ${so.uncertain && so.uncertain.length ? `<div class="warn warn">⁣AI⁣ was unsure of: <b>${esc([].concat(so.uncertain).join(', '))}</b></div>` : ''}</div>

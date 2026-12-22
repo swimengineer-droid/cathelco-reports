@@ -514,10 +514,10 @@
             out.push(blocks(TU('manualMode')));
           }
           if (loadRows.length || NA('load', loadRows.length) || nz(TU('loadShare'))) {
-            out.push(h2('Load share test at 20 %'));
+            out.push(h2(`Load share test at ${R.loadPct(tt)} %`));
             if (NA('load', loadRows.length)) out.push(body(NA('load', loadRows.length)));
             if (loadRows.length) {
-              out.push(body('With the system operating at 20 %, the following loads were recorded at each anode:', { keepNext: true }));
+              out.push(body(`With the system operating at ${R.loadPct(tt)} %, the following loads were recorded at each anode:`, { keepNext: true }));
               out.push(dataTable(null, ['Anode', 'Load'], loadRows.map((r) => [r.n, R.withUnit(r.a, 'A')]), [4513, 4514]));
             }
             out.push(blocks(TU('loadShare')));

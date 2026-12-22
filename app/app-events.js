@@ -157,7 +157,7 @@
   $('#flow').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b && S.view === 'job' && S.job) go(b.dataset.step); });
 
   // ---------- file inputs ----------
-  function pick(sec, camera, unit) { S.pending = sec; S.pendingUnit = +unit || 0; if (camera && A.mil()) { window.Military.camera(onFiles, sec !== 'vessel' && sec !== 'signoff'); return; } const i = camera ? $('#camInput') : $('#galInput'); i.value = ''; i.click(); }
+  function pick(sec, camera, unit, full) { S.pending = sec; S.pendingUnit = +unit || 0; if (camera && A.mil()) { window.Military.camera(onFiles, sec !== 'vessel' && sec !== 'signoff'); return; } if (!camera) { A.openPicker($('#galInput'), full); return; } const i = $('#camInput'); i.value = ''; i.click(); }
   async function onFiles(files) {
     const sec = S.pending; if (!sec || !files.length || !S.job) return;
     await busy(`Saving ${files.length} photo(s)…`, async () => {
@@ -360,7 +360,7 @@
     },
     testtab(b) { S.testTab = b.dataset.tab; render(); },
     cam(b) { pick(b.dataset.sec, true, b.dataset.unit); },
-    gal(b) { pick(b.dataset.sec, false, b.dataset.unit); },
+    gal(b) { pick(b.dataset.sec, false, b.dataset.unit, !!b.dataset.full); },
     delvphoto() { S.job.vesselPhotoId = null; save(); render(); },
     qc(b) {
       const p = S.job.photos[+b.dataset.i];

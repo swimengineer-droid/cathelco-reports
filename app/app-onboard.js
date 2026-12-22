@@ -9,15 +9,15 @@
 
   // ---------- pages ----------
   const pages = () => { const so = (S.job.signoff = S.job.signoff || {}); if (!so.pages) so.pages = so.photoId ? [{ id: so.photoId, kind: 'img' }] : []; return so.pages; };
-  function mkInput(capture) {
+  function mkInput(capture, pics) {
     const i = document.createElement('input');
     i.type = 'file'; i.hidden = true;
-    if (capture) { i.accept = 'image/*'; i.capture = 'environment'; } else { i.accept = 'image/*,application/pdf'; i.multiple = true; }
+    if (capture) { i.accept = 'image/*'; i.capture = 'environment'; } else { i.accept = pics ? 'image/*' : 'image/*,application/pdf'; i.multiple = true; }
     i.addEventListener('change', () => addFiles([...i.files]));
     document.body.appendChild(i);
     return i;
   }
-  const camIn = mkInput(true), fileIn = mkInput(false);
+  const camIn = mkInput(true), fileIn = mkInput(false), picIn = mkInput(false, true); // Android only opens its photo picker when a button takes pictures alone
   async function addFiles(files) {
     if (!files.length || !S.job) return;
     await A.busy(`Adding ${files.length} page${files.length > 1 ? 's' : ''}…`, async () => {
@@ -122,7 +122,7 @@ uncertain (array of the fields you could not read with confidence).` });
         : after ? 'Photograph each page of the signed on-board service report, or upload it as a PDF. ⁣AI⁣ reads it and fills in the vessel, dates, references, work done and comments for you to check.'
         : 'Photograph the signed sheet at the end of the visit, or upload it as a PDF. ⁣AI⁣ reads it and offers the details for the report.'}</p>
       ${P.length ? `<div class="pages">${P.map(th).join('')}</div>` : ''}
-      <div class="btns"><button class="btn" data-ob="cam">Photograph a page</button><button class="btn ghost" data-ob="file">Upload photos or PDF</button></div>
+      <div class="btns"><button class="btn" data-ob="cam">📷 Photograph a page</button><button class="btn ghost" data-ob="pics">🖼 Photos</button><button class="btn ghost" data-ob="file">Files or PDF</button></div>
       ${P.length && !m ? `<div class="btns"><button class="btn blue wide" data-ob="read" ${s.apiKey ? '' : 'disabled'}>${so.readAt ? 'Read again' : `Read ${P.length > 1 ? `all ${P.length} pages` : 'the report'}`}</button></div>` : ''}
       ${s.apiKey || m ? '' : '<p class="muted">Reading needs an AI service (Settings) and signal. Without it, type the details below.</p>'}
       ${!m && so.uncertain && so.uncertain.length ? `<div class="warn warn">Check these – ⁣AI⁣ was unsure of: <b>${esc([].concat(so.uncertain).map((k) => ((D.SIGNOFF_FIELDS.find((f) => f[0] === k) || [])[1] || k)).join(', '))}</b></div>` : ''}
@@ -140,6 +140,7 @@ uncertain (array of the fields you could not read with confidence).` });
     if (!b || !S.job) return;
     const a = b.dataset.ob;
     if (a === 'cam') { if (A.mil()) { window.Military.camera(addFiles); return; } camIn.value = ''; camIn.click(); return; }
+    if (a === 'pics') { A.openPicker(picIn); return; }
     if (a === 'file') { fileIn.value = ''; fileIn.click(); return; }
     if (a === 'del') {
       const so = S.job.signoff; so.pages = pages().filter((p) => p.id !== b.dataset.id);

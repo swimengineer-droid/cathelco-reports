@@ -188,7 +188,7 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
     if (!TR.items) {
       h += `<p>⁣AI⁣ reads the meters and the panel display in your photos or a video and fills in the ${esc(unitName(t))} test boxes. You check each reading before it is added.</p>
         <div class="btns">${saved.length ? `<button class="btn blue" data-tr="saved" ${s.apiKey ? '' : 'disabled'}>Read my ${saved.length} test photo${saved.length > 1 ? 's' : ''}</button>` : ''}
-        <button class="btn ghost" data-tr="cam">Take photos</button><button class="btn ghost" data-tr="pick">Add photos or a video</button>${A.android ? '<button class="btn ghost" data-tr="pick" data-full="1">Gallery / files</button>' : ''}</div>
+        <button class="btn ghost" data-tr="cam">Take photos</button><button class="btn ghost" data-tr="pick">Add photos or a video</button></div>
         ${nNew ? `<p class="muted">${nNew} file${nNew > 1 ? 's' : ''} ready to read${nVid ? ` (${nVid} video, read as still frames)` : ''}. They are only read for the readings – nothing is added to the report.</p>
           <div class="btns"><button class="btn blue" data-tr="new" ${s.apiKey ? '' : 'disabled'}>Read ${nNew} new file${nNew > 1 ? 's' : ''}${saved.length ? ` and my ${saved.length} saved photos` : ''}</button><button class="btn ghost" data-tr="clear">Clear</button></div>` : ''}
         ${TR.err ? `<div class="warn error">${esc(TR.err)}</div>` : ''}
@@ -217,7 +217,7 @@ Columns for extra rows: backEmf: emf, res · refCells: pot, res · loadShare: a 
     const b = e.target.closest('[data-tr]'); if (!b || !S.job) return;
     const a = b.dataset.tr, t = tab();
     if (a === 'cam') { camIn.value = ''; camIn.click(); return; }
-    if (a === 'pick') { A.openPicker(pickIn, !!b.dataset.full); return; }
+    if (a === 'pick') { A.openPicker(pickIn); return; }
     if (a === 'clear') { TR.newFiles = []; A.render(); return; }
     if (a === 'cancel') { reset(); A.render(); return; }
     if (a === 'apply') { await A.busy('Adding readings…', () => apply(t)); return; }

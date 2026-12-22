@@ -58,7 +58,7 @@
   window.Views.home = () => origHome() + `<p class="muted" style="text-align:center">App version ${esc(window.APP_VERSION)}</p>`;
 
   // ---------- Claude call ----------
-  const SYSTEM = 'You read ICCP (impressed current cathodic protection) and MGPS (marine growth prevention) equipment details from photos of rating plates, panel labels, drawings and equipment schedules on ships. Transcribe exactly what is visible. Never guess: leave a value empty if it is not legible or not shown, and list anything uncertain in "uncertain".';
+  const SYSTEM = 'You read ICCP (impressed current cathodic protection) and MGPS (marine growth prevention, also called ICAF or impressed current antifouling) equipment details from photos of rating plates, panel labels, drawings and equipment schedules on ships. Transcribe exactly what is visible. Never guess: leave a value empty if it is not legible or not shown, and list anything uncertain in "uncertain".';
   const ASK = `Return JSON only, in this shape (omit sections that are not shown in the photos):
 {
  "vessel": {"name": "", "imo": ""},
@@ -296,13 +296,12 @@ Formatting: one entry per ICCP or MGPS panel. Input like "440 V, 60 Hz, 3 ph"; O
       if (!A.settings().apiKey) { A.toast('Add an AI service in Settings first.'); return; }
       R.unit = { kind: b.dataset.k, ui: +b.dataset.u, pending: true }; R.props = null; R.result = null;
       input.removeAttribute('capture');
-      if (!A.android) { A.openPicker(input); return; }
       const d = document.createElement('div'); d.className = 'sheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Photo of the rating plate');
-      d.innerHTML = A.icons(`<div class="sheet-in"><h2>Photo of the rating plate</h2><div class="btns pickfrom"><button type="button" class="btn" data-from="cam">📷 Camera</button><button type="button" class="btn ghost" data-from="gal">🖼 Photos</button><button type="button" class="btn ghost" data-from="full">🖼 Gallery / files</button><button type="button" class="btn ghost" data-from="">Cancel</button></div></div>`);
-      d.addEventListener('click', (ev) => { const f = ev.target.closest('[data-from]'); if (!f && ev.target !== d) return; d.remove(); const from = f ? f.dataset.from : ''; if (!from) { R.unit = null; return; } if (from === 'cam') input.setAttribute('capture', 'environment'); A.openPicker(input, from === 'full'); });
+      d.innerHTML = A.icons(`<div class="sheet-in"><h2>Photo of the rating plate</h2><div class="btns pickfrom"><button type="button" class="btn" data-from="cam">📷 Camera</button><button type="button" class="btn ghost" data-from="gal">🖼 Photos</button><button type="button" class="btn ghost" data-from="">Cancel</button></div></div>`);
+      d.addEventListener('click', (ev) => { const f = ev.target.closest('[data-from]'); if (!f && ev.target !== d) return; d.remove(); const from = f ? f.dataset.from : ''; if (!from) { R.unit = null; return; } if (from === 'cam') input.setAttribute('capture', 'environment'); A.openPicker(input); });
       document.body.appendChild(d); d.querySelector('[data-from=cam]').focus(); return;
     }
-    if (a === 'cam' || a === 'gal') { R.unit = null; if (a === 'cam') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture'); A.openPicker(input, !!b.dataset.full); return; }
+    if (a === 'cam' || a === 'gal') { R.unit = null; if (a === 'cam') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture'); A.openPicker(input); return; }
     if (a === 'del') { R.photos.splice(+b.dataset.i, 1); A.render(); return; }
     if (a === 'clear') { R.props = null; R.result = null; R.unit = null; A.render(); return; }
     if (a === 'read') {

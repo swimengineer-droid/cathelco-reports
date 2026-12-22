@@ -158,7 +158,7 @@
 
   function build(job0, images) {
     const R = RC();
-    const job = R.migrate(JSON.parse(JSON.stringify(job0)));
+    const job = R.holdPlates(R.applySysName(R.migrate(JSON.parse(JSON.stringify(job0)))));
     const ON = (k) => R.sectionOn(job, k); // sections unticked on the Create report page are left out
     // Purpose, Findings and the System Descriptions each get pages of their own: new page before them and before whatever follows.
     const SOLO = /^(Purpose of Attendance|Findings on Arrival|ICCP: System Description|MGPS: System Description)$/;
@@ -554,7 +554,7 @@
     const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId7"/><w:footerReference w:type="default" r:id="rId8"/><w:footerReference w:type="first" r:id="rId9"/><w:pgSz w:w="11907" w:h="16840" w:orient="portrait"/>' + BR.pgMar + '<w:pgNumType/><w:titlePg/><w:docGrid w:linePitch="360"/></w:sectPr>';
     // Word needs a paragraph after a final table; keep it 1 pt high so a full last page can't spill onto a blank one
     const endPara = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
-    const documentXml = T.docRoot + '<w:body>' + out.join('') + endPara + sect + '</w:body></w:document>';
+    const documentXml = T.docRoot + '<w:body>' + R.nameText(out.join(''), job) + (/<\/w:tbl>\s*$/.test(out.join('')) ? endPara : '') + sect + '</w:body></w:document>';
     const relBase = [
       ['rId1', 'styles', 'styles.xml'], ['rId2', 'numbering', 'numbering.xml'], ['rId3', 'footnotes', 'footnotes.xml'], ['rId4', 'endnotes', 'endnotes.xml'],
       ['rId5', 'settings', 'settings.xml'], ['rId6', 'header', 'header1.xml'], ['rId7', 'header', 'header2.xml'], ['rId8', 'footer', 'footer1.xml'],
@@ -565,7 +565,7 @@
       I.media.map((m) => `<Relationship Id="${m.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('') +
       '</Relationships>';
     const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-    const title = `Service Report – ${(job.vessel || {}).name || ''} – ${typeTitle.replace(' ATTENDANCE', '').replace(' VISIT', '')}`;
+    const title = R.nameText(`Service Report – ${(job.vessel || {}).name || ''} – ${typeTitle.replace(' ATTENDANCE', '').replace(' VISIT', '')}`, job);
     const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(title)}</dc:title><dc:creator>${esc(cov.engineer || '')}</dc:creator><cp:lastModifiedBy>${esc(cov.engineer || '')}</cp:lastModifiedBy><cp:revision>1</cp:revision><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`;
     const b64 = (s) => (typeof atob === 'function' ? Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) : new Uint8Array(Buffer.from(s, 'base64')));
     const files = [];
@@ -594,7 +594,7 @@
     const R = RC();
     const v = ((job.vessel || {}).name || 'VESSEL').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim().replace(/[\s-]+/g, '_');
     const inc = R.effInclude(job);
-    const sys = [inc.iccp && 'ICCP', inc.mgps && 'MGPS'].filter(Boolean).join('_');
+    const sys = [inc.iccp && 'ICCP', inc.mgps && (R.isICAF(job) ? 'ICAF' : 'MGPS')].filter(Boolean).join('_');
     const d = R.parseISO(job.dateStart);
     const when = d ? `${R.MONTHS[d.getUTCMonth()].slice(0, 3)} ${String(d.getUTCFullYear()).slice(2)}` : '';
     return `${[v, sys, attendanceCode(job)].filter(Boolean).join('_')}- Service report ${when}`.trim();

@@ -340,12 +340,44 @@
     const inc = effInclude(job), v = String(((job && job.cover) || {}).systems || '').trim();
     if (!v) return inc.iccp && inc.mgps ? 'ICCP and MGPS' : inc.iccp ? 'ICCP' : inc.mgps ? 'MGPS' : '';
     let out = v;
-    if (!inc.mgps) out = out.replace(/\s*(and|&|\+|,)\s*MGPS\b|\bMGPS\s*(and|&|\+|,)\s*/i, '').trim();
+    if (!inc.mgps) out = out.replace(/\s*(and|&|\+|,)\s*(MGPS|ICAF)\b|\b(MGPS|ICAF)\s*(and|&|\+|,)\s*/i, '').trim();
     if (!inc.iccp) out = out.replace(/\s*(and|&|\+|,)\s*ICCP\b|\bICCP\s*(and|&|\+|,)\s*/i, '').trim();
     return out || v;
   }
   const sectionOn = (job, key) => !((job && job.omit) || {})[key] && !(/^mgps/.test(key) && !effInclude(job).mgps);
   /** The report's sections in order, for the tick list: { key, label }. ICCP testing is listed per unit. */
+  // ---------- MGPS or ICAF: the same system under the name the customer knows ----------
+  const isICAF = (job) => !!job && job.mgpsName === 'ICAF';
+  const HOLD = '\uE000'; // sits inside plate details, so what is typed there is never reworded
+  const toICAF = (s) => String(s).replace(/(?<![A-Za-z])MGPS?(?= systems?\b)/g, 'ICAF').replace(/(?<![A-Za-z])MGPS(?![A-Za-z])/g, 'ICAF');
+  const toMGPS = (s) => String(s).replace(/(?<![A-Za-z])ICAF(?= systems?\b)/g, 'MGP').replace(/(?<![A-Za-z])ICAF(?![A-Za-z])/g, 'MGPS');
+  /** Fixed wording in the name this report uses. */
+  const nameText = (s, job) => (isICAF(job) ? toICAF(s) : String(s)).split(HOLD).join('');
+  /** On a copy used to build a report: protect details that must print exactly as typed. */
+  function holdPlates(job) {
+    if (!isICAF(job)) return job;
+    const h = (v) => (typeof v === 'string' ? v.replace(/M(?=GP)/g, 'M' + HOLD) : Array.isArray(v) ? v.map(h) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, h(x)])) : v);
+    for (const k of ['iccpUnits', 'mgpsUnits']) (job[k] || []).forEach((u) => { u.fields = h(u.fields); u.hull = h(u.hull); u.anodes = h(u.anodes); });
+    job.vessel = h(job.vessel); job.spares = h(job.spares); job.ancillary = h(job.ancillary);
+    if (job.sv) { job.sv.need = h(job.sv.need); job.sv.alarms = h(job.sv.alarms); }
+    if (job.cover) for (const k of Object.keys(job.cover)) if (k !== 'systems') job.cover[k] = h(job.cover[k]);
+    return job;
+  }
+  /** Keep the report's own wording in step with the chosen name (written text, unit titles, photo titles and notes). */
+  function applySysName(job, back) {
+    if (!job) return job;
+    if (!job.mgpsName && /(?<![A-Za-z])ICAF(?![A-Za-z])/i.test((job.cover || {}).systems || '')) job.mgpsName = 'ICAF';
+    if (!isICAF(job) && !back) return job;
+    const f = isICAF(job) ? toICAF : toMGPS, on = (o, k) => { if (o && typeof o[k] === 'string') o[k] = f(o[k]); };
+    Object.keys(job.text || {}).forEach((k) => on(job.text, k));
+    on(job.cover, 'systems'); on(job, 'subtitle');
+    (job.mgpsUnits || []).forEach((u) => on(u, 'title'));
+    (job.photos || []).forEach((p) => { on(p, 'title'); on(p, 'caption'); on(p, 'noteDone'); });
+    ((job.tests || {}).mgps || []).forEach((m) => Object.keys((m && m.insp) || {}).forEach((k) => on(m.insp, k)));
+    if (job.sv) { ['fault', 'testsNote', 'work'].forEach((k) => on(job.sv, k)); (job.sv.tests || []).forEach((r) => ['u', 't', 'r'].forEach((k) => on(r, k))); }
+    return job;
+  }
+
   // ---------- service and fault-finding extras: every one is off until ticked ----------
   const SV_PARTS = [['fault', 'Reported fault and alarms'], ['tests', 'Fault-finding tests'], ['work', 'Work carried out and parts'], ['status', 'Final status of each unit']];
   const isService = (job) => !!job && job.type !== 'DD' && (job.visit === 'SV' || SV_PARTS.some(([k]) => (((job.sv || {}).on) || {})[k]));
@@ -754,7 +786,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, loadPct, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, isICAF, nameText, holdPlates, applySysName, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, loadPct, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, suggest, lintText,
   };

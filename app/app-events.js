@@ -98,17 +98,19 @@
     if (el.dataset.bc) {
       setP(S.job, el.dataset.bc, el.checked);
       const inc = S.job.include;
-      if (['ICCP and MGPS', 'ICCP', 'MGPS', ''].includes(S.job.cover.systems)) S.job.cover.systems = inc.iccp && inc.mgps ? 'ICCP and MGPS' : inc.iccp ? 'ICCP' : inc.mgps ? 'MGPS' : '';
+      if (['ICCP and MGPS', 'ICCP', 'MGPS', ''].includes(String(S.job.cover.systems || '').replace('ICAF', 'MGPS'))) S.job.cover.systems = inc.iccp && inc.mgps ? 'ICCP and MGPS' : inc.iccp ? 'ICCP' : inc.mgps ? 'MGPS' : '';
+      if (/^include\./.test(el.dataset.bc)) freshDefaults(S.job);
       save(); render(); return;
     }
     if (el.dataset.prop != null) { S.signoffProposals[+el.dataset.prop].on = el.checked; return; }
     const act = el.dataset.actChange;
     if (!act) return;
+    if (act === 'mgpsname') { S.job.mgpsName = el.value; freshDefaults(S.job); ReportCore.applySysName(S.job, true); save(); render(); A.toast(el.value === 'ICAF' ? 'The report now says ICAF' : 'The report now says MGPS'); return; }
     if (act === 'setvisit') {
       const v = D.VISITS.find((x) => x.key === el.value); if (!v) return;
       const j = S.job, oldVisit = D.VISITS.find((x) => x.key === (j.visit || j.type));
       // Purpose and attendance type follow the visit unless you've already changed them
-      const oldPurpose = D.defaultText(j.type, j.include, oldVisit && oldVisit.key).purpose;
+      const oldPurpose = ReportCore.nameText(D.defaultText(j.type, j.include, oldVisit && oldVisit.key).purpose, j);
       if (!j.text.purpose || j.text.purpose.trim() === oldPurpose.trim()) j.text.purpose = D.defaultText(v.type, j.include, v.key).purpose;
       if (!oldVisit || j.cover.attendanceType === oldVisit.attendance || j.cover.attendanceType === (D.JOB_TYPES[j.type] || {}).attendance) j.cover.attendanceType = v.attendance;
       if (v.type !== j.type) { ACT.settype({ dataset: { type: v.type } }); if (S.job.type !== v.type) { el.value = j.visit || j.type; return; } }
@@ -142,6 +144,17 @@
   });
   function updateBadge() { const b = document.querySelector('.steps button[data-step="systems"] .badge'); const n = ReportCore.pendingChecks(S.job).length; if (b) { if (n) b.textContent = n; else b.remove(); } }
 
+  /** Ready-made wording you haven't changed follows the systems and visit now chosen. Anything edited or cleared is left alone. */
+  function freshDefaults(j) {
+    const now = D.defaultText(j.type, j.include, j.visit || j.type), sets = [];
+    for (const v of new Set([j.visit || j.type, j.type])) for (const iccp of [true, false]) for (const mgps of [true, false]) sets.push(D.defaultText(j.type, { iccp, mgps }, v));
+    const plain = (x) => ReportCore.nameText(String(x || ''), { mgpsName: 'ICAF' }).trim();
+    for (const k of Object.keys(now)) {
+      const cur = plain(j.text[k]); if (!cur || typeof now[k] !== 'string') continue;
+      if (cur !== plain(now[k]) && sets.some((d) => plain(d[k]) === cur)) j.text[k] = now[k];
+    }
+  }
+
   // ---------- header ----------
   async function goHome() {
     try { await saveNow(); } catch (e) { console.error(e); }
@@ -157,7 +170,7 @@
   $('#flow').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b && S.view === 'job' && S.job) go(b.dataset.step); });
 
   // ---------- file inputs ----------
-  function pick(sec, camera, unit, full) { S.pending = sec; S.pendingUnit = +unit || 0; if (camera && A.mil()) { window.Military.camera(onFiles, sec !== 'vessel' && sec !== 'signoff'); return; } if (!camera) { A.openPicker($('#galInput'), full); return; } const i = $('#camInput'); i.value = ''; i.click(); }
+  function pick(sec, camera, unit) { S.pending = sec; S.pendingUnit = +unit || 0; if (camera && A.mil()) { window.Military.camera(onFiles, sec !== 'vessel' && sec !== 'signoff'); return; } if (!camera) { A.openPicker($('#galInput')); return; } const i = $('#camInput'); i.value = ''; i.click(); }
   async function onFiles(files) {
     const sec = S.pending; if (!sec || !files.length || !S.job) return;
     await busy(`Saving ${files.length} photo(s)…`, async () => {
@@ -280,6 +293,7 @@
       const keys = ['iccpUnits', 'hullEquipment', 'ancillary', 'mgpsUnits', 'mgpsAnodes'];
       for (const k of keys) j[k] = JSON.parse(JSON.stringify(v[k] || []));
       j.include = { ...(v.include || j.include) };
+      if (v.mgpsName && v.mgpsName !== j.mgpsName) { j.mgpsName = v.mgpsName; ReportCore.applySysName(j, true); }
       ReportCore.migrate(j);
       const un = copiedPaths(j);
       if (!j.vessel.imo && v.imo) { j.vessel.imo = v.imo; un.push('vessel.imo'); }
@@ -360,7 +374,7 @@
     },
     testtab(b) { S.testTab = b.dataset.tab; render(); },
     cam(b) { pick(b.dataset.sec, true, b.dataset.unit); },
-    gal(b) { pick(b.dataset.sec, false, b.dataset.unit, !!b.dataset.full); },
+    gal(b) { pick(b.dataset.sec, false, b.dataset.unit); },
     delvphoto() { S.job.vesselPhotoId = null; save(); render(); },
     qc(b) {
       const p = S.job.photos[+b.dataset.i];
@@ -575,7 +589,7 @@
     const j = S.job; if (j.military) return;
     const key = A.vesselKey(j.vessel); if (!key) return;
     const old = (await Store.get('vessels', key)) || {};
-    await Store.put('vessels', { ...old, key, name: j.vessel.name.trim().toUpperCase(), imo: String(j.vessel.imo || '').trim(), customer: j.cover.customer, systems: j.cover.systems, include: j.include, iccpUnits: j.iccpUnits, hullEquipment: j.hullEquipment, ancillary: j.ancillary, mgpsUnits: j.mgpsUnits, mgpsAnodes: j.mgpsAnodes, vesselPhotoId: j.vesselPhotoId || old.vesselPhotoId || null, updated: new Date().toISOString(), lastJob: j.id });
+    await Store.put('vessels', { ...old, key, name: j.vessel.name.trim().toUpperCase(), imo: String(j.vessel.imo || '').trim(), customer: j.cover.customer, systems: j.cover.systems, mgpsName: j.mgpsName, include: j.include, iccpUnits: j.iccpUnits, hullEquipment: j.hullEquipment, ancillary: j.ancillary, mgpsUnits: j.mgpsUnits, mgpsAnodes: j.mgpsAnodes, vesselPhotoId: j.vesselPhotoId || old.vesselPhotoId || null, updated: new Date().toISOString(), lastJob: j.id });
   }
   function download(blob, name) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();

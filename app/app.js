@@ -165,7 +165,9 @@
     '⬇': svg('<path d="M12 4v11M8 11.5l4 3.5 4-3.5M5 19.5h14"/>'),
   };
   /** Swap an emoji that starts a button, link or heading for the drawn icon. Text you typed is never touched. */
-  const icons = (h) => aiName(h).replace(/(<(?:button|a|h2|b)\b[^>]*>)\s*(📷|🖼|✨|🗑|🔎|📤|⬇)\uFE0F?\s*/gu, (m, tag, e) => tag + ICONS[e]);
+  /** On an ICAF job the labels say ICAF. Only the words on show: never what is typed in a box. */
+  const sysName = (h) => (S.view === 'job' && RC.isICAF(S.job) ? h.replace(/(<textarea[\s\S]*?<\/textarea>)|>([^<]+)(?=<)/g, (m, ta, t) => (ta ? m : '>' + RC.nameText(t, S.job))) : h);
+  const icons = (h) => sysName(aiName(h)).replace(/(<(?:button|a|h2|b)\b[^>]*>)\s*(📷|🖼|✨|🗑|🔎|📤|⬇)\uFE0F?\s*/gu, (m, tag, e) => tag + ICONS[e]);
 
   // ---------- navigation ----------
   const mil = () => !!(S.job && S.job.military);
@@ -181,6 +183,7 @@
   }
   function render() {
     if (window.Military && !window.Military.sync()) return;
+    if (S.view === 'job') RC.applySysName(S.job);
     $('#backBtn').hidden = S.view === 'home';
     document.body.dataset.view = S.view;
     const nav = $('#steps'), flow = $('#flow');
@@ -290,7 +293,7 @@
     const vf = j.vessel.imo ? `https://www.vesselfinder.com/vessels/details/${encodeURIComponent(j.vessel.imo)}` : `https://www.vesselfinder.com/vessels?name=${encodeURIComponent(j.vessel.name || '')}`;
     const cur = j.visit || j.type;
     return `<div class="card"><h2>Visit</h2><label class="f"><span>Kind of visit</span><select id="visitSel" data-act-change="setvisit">${D.VISITS.map((v) => `<option value="${v.key}" ${v.key === cur ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
-      <div class="systems-pick"><span>Systems on board</span><label class="tick"><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''}> ICCP</label><label class="tick"><input type="checkbox" data-bc="include.mgps" ${j.include.mgps ? 'checked' : ''}> MGPS</label></div>
+      <div class="systems-pick"><span>Systems on board</span><label class="tick"><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''}> ICCP</label><label class="tick"><input type="checkbox" data-bc="include.mgps" ${j.include.mgps ? 'checked' : ''}> MGPS</label>${j.include.mgps ? `<label class="sysname"><span>Call it</span><select data-act-change="mgpsname" aria-label="Name for this system"><option value="MGPS" ${RC.isICAF(j) ? '' : 'selected'}>MG&#80;S</option><option value="ICAF" ${RC.isICAF(j) ? 'selected' : ''}>ICAF (box coolers)</option></select></label>` : ''}</div>
       ${mil() ? '' : '<label class="tick milrow"><input type="checkbox" id="milTick"><span><b>Navy or military vessel</b><small>Turns on military mode: no AI, and the report is stored only on this device.</small></span></label>'}</div>
       <div class="card"><h2>Vessel</h2><div class="row">${inp('vessel.name', { label: 'Vessel name', list: 'dl-vessels' })}${inp('vessel.imo', { label: 'IMO', mode: 'numeric' })}</div>
       <datalist id="dl-vessels">${(homeCache.vessels || []).map((v) => `<option value="${esc(v.name)}">`).join('')}</datalist>
@@ -327,12 +330,8 @@
   }
 
   window.Views = Object.assign(window.Views || {}, { home: viewHome, start: viewStart, settings: viewSettings, job: stepJob, systems: stepSystems });
-  /* Chrome on Android opens Android's own photo picker when a button takes pictures only, and that never offers the Gallery app or Files.
-     One made-up extra type makes it show the full list instead. Other phones and computers already show both from one button. */
-  const android = /Android/i.test(navigator.userAgent) || (/Linux/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0); // an open Fold can ask for desktop pages
-  const ANY = ',application/x-service-report-photo';
-  function openPicker(input, full) { input.accept = input.accept.replace(ANY, '') + (full ? ANY : ''); input.value = ''; input.click(); }
-  /** The buttons for choosing existing photos. attrs is what makes the button work on its page. */
-  const galBtns = (attrs, label) => (android ? `<button class="btn ghost" ${attrs}>🖼 Photos</button><button class="btn ghost" ${attrs} data-full="1">🖼 Gallery / files</button>` : `<button class="btn ghost" ${attrs}>🖼 ${label || 'Gallery'}</button>`);
-  window.__app = { mil, openPicker, galBtns, android, aiOn, icons, S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
+  function openPicker(input) { input.value = ''; input.click(); }
+  /** The button for choosing existing photos. attrs is what makes it work on its page. */
+  const galBtns = (attrs) => `<button class="btn ghost" ${attrs}>🖼 Photos</button>`;
+  window.__app = { mil, openPicker, galBtns, aiOn, icons, S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
 })();

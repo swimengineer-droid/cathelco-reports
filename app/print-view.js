@@ -79,7 +79,7 @@
 
   function html(job0, urls) {
     const R = g.ReportCore;
-    const job = R.migrate(JSON.parse(JSON.stringify(job0)));
+    const job = R.holdPlates(R.applySysName(R.migrate(JSON.parse(JSON.stringify(job0)))));
     const ON = (k) => R.sectionOn(job, k); // sections unticked on the Create report page are left out
     const SEC_ORDER = ((g.AppData && g.AppData.PHOTO_SECTIONS && g.AppData.PHOTO_SECTIONS[job.type]) || []).map((x) => x.key);
     job.photos = R.orderPhotos(job, job.photos || [], SEC_ORDER);
@@ -321,7 +321,7 @@
       }
     }
     const G = g.Brand.geom();
-    return `<style>${CSS}</style><table class="page"><thead><tr><td style="height:${G.top - 8}mm">${g.Brand.headHtml()}</td></tr></thead><tfoot><tr><td style="height:${G.foot}mm">${g.Brand.footHtml()}</td></tr></tfoot><tbody><tr><td><div class="body">${o}</div></td></tr></tbody></table>`;
+    return `<style>${CSS}</style><table class="page"><thead><tr><td style="height:${G.top - 8}mm">${g.Brand.headHtml()}</td></tr></thead><tfoot><tr><td style="height:${G.foot}mm">${g.Brand.footHtml()}</td></tr></tfoot><tbody><tr><td><div class="body">${R.nameText(o, job)}</div></td></tr></tbody></table>`;
   }
 
   g.PrintView = { html };

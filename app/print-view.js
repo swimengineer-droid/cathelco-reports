@@ -136,8 +136,9 @@
         o += `<div class="keep">${ui === 0 ? intro : ''}${kv(R.descTitle(job, kind, ui), R.unitFields(u.fields))}${eqTable(u)}</div>`;
         const mine = ph(sec).filter((p) => !multi || unitIdx(p) === ui);
         const txt = own ? TX(key, ui) : '';
-        o += mine.length ? mine.map((p, k) => prow(p, k === 0 ? txt : '')).join('') : blocks(txt);
+        o += blocks(txt); // the unit's notes come straight after its equipment table, then its photos
         if (own) o += noteU(key, ui);
+        o += mine.map((p) => prow(p)).join('');
       });
       if (!us.length) o += intro;
       return own;

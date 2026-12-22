@@ -51,7 +51,7 @@
   /** Where a photo section's photos and notes end up in the report, in plain words. */
   function whereInReport(j, key) {
     const desc = { iccp_unit: ['ICCP System Description', 'iccpDesc'], mgps_unit: ['MGPS System Description', 'mgpsDesc'] }[key];
-    if (desc) return { sec: desc[1], at: `${desc[0]} – in the photo box with its caption.`, notes: 'Go inside that box, under the caption.' };
+    if (desc) return { sec: desc[1], at: `${desc[0]} – after the equipment table and its notes, with the photo’s own caption beside it.`, notes: 'Go directly under the equipment table, above the photo.' };
     if (j.type === 'DD') {
       const m = { dock_bottom: ['Dock Bottom Inspection', 'dockBottom'], replacement: ['Hull Equipment Replacement', 'replacement'], cofferdams: [j.cofferdamTitle || 'Cofferdams', 'cofferdams'],
         undocking: ['ICCP Undocking Tests', 'undocking'], mgps_inspection: ['MGPS Inspection', 'mgpsInspection'], mgps_tests: ['MGPS Output Tests', 'mgpsTesting'], additional: ['Additional Pictures (end of the report)', 'additional'] }[key] || ['its own section', null];

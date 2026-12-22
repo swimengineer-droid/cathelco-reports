@@ -274,10 +274,10 @@
         if (eq) out.push(eq);
         const ph = photosIn(sec).filter((p) => !multi || unitIdx(p) === ui);
         const txt = own ? TX(key, ui) : '';
-        // notes sit inside the unit's photo box, under the caption; with no photo they stay as paragraphs
-        if (ph.length) out.push(ph.map((p, k) => photoRow(p, k === 0 ? txt : '')).join(''));
-        else out.push(blocks(txt));
+        // the unit's notes come straight after its equipment table, then its photos
+        out.push(blocks(txt));
         if (own) out.push(noteU(key, ui));
+        out.push(ph.map((p) => photoRow(p)).join(''));
       });
       return own;
     };

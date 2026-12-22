@@ -164,7 +164,7 @@
     let html;
     if (k === 'sv') html = window.ServiceTab.html();
     else if (k === 'iccp') { unitTests(j, +i); if (window.__autofill) window.__autofill(); html = iccpTestsHtml(baseOf(+i)); }
-    else html = mgpsTestsHtml(+i);
+    else { html = mgpsTestsHtml(+i); if (RC.isMixed(j) && RC.sysOf(j.mgpsUnits[+i]) === 'ICAF') html = A.asICAF(html); }
     const cp = j.type !== 'DD' && j.include.iccp && j.tests.cellPlot ? `<div class="card"><h2>Cell plot OFF / ON <span class="pill">whole hull</span></h2>${cellPlotHtml(j.tests)}</div>` : '';
     return bar + html + (k === 'iccp' ? cp : '');
   }
@@ -285,7 +285,7 @@
         if (units.length > 1) {
           const split = RC.isSplit(j, k);
           const sys = kind === 'iccpUnits' ? 'ICCP' : 'MGPS';
-          const toggle = `<label class="f" style="display:flex;gap:8px;align-items:center;margin:4px 0 6px"><input type="checkbox" data-act-change="splittext" data-k="${k}" ${split ? 'checked' : ''} style="width:auto"><span style="margin:0;font-weight:normal;color:var(--text)">Separate box for each ${sys} unit</span></label>`;
+          const toggle = kind === 'mgpsUnits' && RC.isMixed(j) ? '' : `<label class="f" style="display:flex;gap:8px;align-items:center;margin:4px 0 6px"><input type="checkbox" data-act-change="splittext" data-k="${k}" ${split ? 'checked' : ''} style="width:auto"><span style="margin:0;font-weight:normal;color:var(--text)">Separate box for each ${sys} unit</span></label>`;
           if (!split) return `<div class="card" id="tx-${k}"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}<p class="muted" style="margin:0 0 4px">One box for all ${units.length} ${sys} units${/^findings/.test(k) ? ` (printed under one "${sys}" heading)` : ''}.</p>${inp('text.' + k, { area: true, ph: PH(k) })}${chips(k)}<div class="btns">${polishBtns(k, label)}</div></div>`;
           return `<div class="card" id="tx-${k}"><h3 style="margin-top:0">${esc(label)}</h3>${hint ? `<p class="muted" style="margin:0 0 5px">${esc(hint)}</p>` : ''}${toggle}` +
             units.map((u, ui) => { const key = ui ? `${k}@${ui}` : k; return `<div style="border-left:3px solid var(--blue);padding-left:10px;margin:10px 0"><b style="color:var(--navy);font-size:13px">${esc(u.title || 'UNIT ' + (ui + 1))}</b>${inp('text.' + key, { area: true, ph: PH(k) })}${chips(key)}<div class="btns" style="margin-top:4px">${polishBtns(key, label + ' – ' + (u.title || 'unit ' + (ui + 1)))}</div></div>`; }).join('') + '</div>';
@@ -304,7 +304,7 @@
     const secs = RC.reportSections(S.job), nOff = secs.filter((x) => !RC.sectionOn(S.job, x.key)).length;
     return `<details class="card" ${nOff ? 'open' : ''}><summary><h2>Sections in the report <small>${secs.length - nOff} of ${secs.length}</small></h2></summary>
       <p class="muted" style="margin-top:0">Untick a section to leave it out of the Word report, the PDF and the preview – its photos and checks are left out too. Nothing you have entered is deleted.</p>
-      ${S.job.include.mgps && !RC.mgpsGiven(S.job) ? '<div class="warn">No MGPS system description given, so MGPS is left out of the report. Fill in the MGPS unit details on the Systems page to include it.</div>' : ''}
+      ${RC.ticked(S.job).filter((n) => !RC.afSystems(S.job).includes(n)).map((n) => `<div class="warn">No ${n} system description given, so ${n} is left out of the report. Fill in the ${n} unit details on the Systems page to include it.</div>`).join('')}
       <div class="secpick">${secs.map((x) => `<label class="tick"><input type="checkbox" data-omit="${esc(x.key)}" ${RC.sectionOn(S.job, x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</div></details>
       <div class="card"><h2>Checks</h2><p class="muted">Shown as warnings only – nothing is changed automatically. Tap one to go to it.</p>
       ${w.length ? w.map((x) => (x.go ? `<button type="button" class="warn go ${x.level}" data-go="${esc(JSON.stringify(x.go))}"><span><b>${esc(x.where)}:</b> ${esc(x.msg)}</span><span class="goarrow" aria-hidden="true">›</span></button>` : `<div class="warn ${x.level}"><b>${esc(x.where)}:</b> ${esc(x.msg)}</div>`) +

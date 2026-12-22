@@ -338,7 +338,7 @@
   /** Cover "Systems" line, without a system that is left out of the report. */
   function coverSystems(job) {
     const inc = effInclude(job), v = String(((job && job.cover) || {}).systems || '').trim();
-    if (!v) return inc.iccp && inc.mgps ? 'ICCP and MGPS' : inc.iccp ? 'ICCP' : inc.mgps ? 'MGPS' : '';
+    if (!v || isAutoSys(v)) return sysWords(inc.iccp, inc.mgps ? afSystems(job) : []) || v;
     let out = v;
     if (!inc.mgps) out = out.replace(/\s*(and|&|\+|,)\s*(MGPS|ICAF)\b|\b(MGPS|ICAF)\s*(and|&|\+|,)\s*/i, '').trim();
     if (!inc.iccp) out = out.replace(/\s*(and|&|\+|,)\s*ICCP\b|\bICCP\s*(and|&|\+|,)\s*/i, '').trim();
@@ -346,16 +346,47 @@
   }
   const sectionOn = (job, key) => !((job && job.omit) || {})[key] && !(/^mgps/.test(key) && !effInclude(job).mgps);
   /** The report's sections in order, for the tick list: { key, label }. ICCP testing is listed per unit. */
-  // ---------- MGPS or ICAF: the same system under the name the customer knows ----------
-  const isICAF = (job) => !!job && job.mgpsName === 'ICAF';
+  // ---------- MGPS and ICAF: each antifouling unit (job.mgpsUnits) is one or the other; a vessel can have both ----------
+  const AF = ['MGPS', 'ICAF'];
+  const AF_SEC = /^(mgps_unit|mgps_inspection|mgps_tests)$/, AF_TEXT = /^(findingsMgps|mgpsDesc|mgpsDescNote|mgpsInspection|mgpsInspectionNote|mgpsTesting|mgpsTestingNote)$/;
+  const sysOf = (u) => (u && u.sys === 'ICAF' ? 'ICAF' : 'MGPS');
+  const afUnits = (job) => (job && job.mgpsUnits) || [];
+  const afHas = (job, name) => afUnits(job).some((u) => sysOf(u) === name);
+  const isICAF = (job) => afHas(job, 'ICAF') && !afHas(job, 'MGPS');
+  const isMixed = (job) => afHas(job, 'ICAF') && afHas(job, 'MGPS');
+  const afUnitOf = (job, p) => Math.min(p.unit || 0, Math.max(0, afUnits(job).length - 1));
+  const described = (job, i) => (((afUnits(job)[i] || {}).fields) || []).some((f) => String(f[1] || '').trim()) || ((job && job.photos) || []).some((p) => p.section === 'mgps_unit' && afUnitOf(job, p) === i);
+  /** The antifouling systems that go in the report: those with something in their system description. */
+  const afSystems = (job) => AF.filter((n) => afUnits(job).some((u, i) => sysOf(u) === n && described(job, i)));
+  /** Photos of a system left out of the report are left out too. */
+  const afPhotoOn = (job, p) => !AF_SEC.test(p.section) || !isMixed(job) || afSystems(job).includes(sysOf(afUnits(job)[afUnitOf(job, p)]));
+  const listWords = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || '');
+  /** "ICCP, MGPS and ICAF". */
+  const sysWords = (iccp, af) => listWords([...(iccp ? ['ICCP'] : []), ...af]);
+  const AUTO_SYS = [true, false].flatMap((i) => [[], ['MGPS'], ['ICAF'], ['MGPS', 'ICAF']].map((x) => sysWords(i, x)));
+  const isAutoSys = (v) => AUTO_SYS.includes(String(v || '').trim());
+  const ticked = (job) => ((job.include || {}).mgps ? AF.filter((n) => (afUnits(job).length ? afHas(job, n) : n === 'MGPS')) : []);
+  const jobSystems = (job) => sysWords((job.include || {}).iccp, ticked(job));
+  /** Name of one unit away from the System Description: "ICAF", or its title when there are several of that system. */
+  const afName = (job, i) => { const n = sysOf(afUnits(job)[i]); return afUnits(job).filter((u) => sysOf(u) === n).length > 1 ? afUnits(job)[i].title || `${n} unit ${i + 1}` : n; };
   const HOLD = '\uE000'; // sits inside plate details, so what is typed there is never reworded
   const toICAF = (s) => String(s).replace(/(?<![A-Za-z])MGPS?(?= systems?\b)/g, 'ICAF').replace(/(?<![A-Za-z])MGPS(?![A-Za-z])/g, 'ICAF');
   const toMGPS = (s) => String(s).replace(/(?<![A-Za-z])ICAF(?= systems?\b)/g, 'MGP').replace(/(?<![A-Za-z])ICAF(?![A-Za-z])/g, 'MGPS');
+  /** Ready-made wording for a vessel with both. */
+  const toBoth = (s) => String(s).replace(/the MGP system output/g, 'the MGPS and ICAF system outputs').replace(/the MGP system\b/g, 'the MGPS and ICAF systems').replace(/MGPS anodes and control unit\b/g, 'MGPS and ICAF anodes and control units').replace(/MGPS control unit and/g, 'MGPS and ICAF control units and').replace(/the MGPS (?=“)/g, 'the MGPS and ICAF ');
+  /** Both are ticked but only one goes in the report: ready-made wording names that one. */
+  function soleSystem(job) {
+    const on = afSystems(job); if (!isMixed(job) || on.length !== 1) return job;
+    const f = (v) => { const x = v.replace(/the MGPS and ICAF system outputs/g, 'the MGP system output').replace(/the MGPS and ICAF systems/g, 'the MGP system').replace(/MGPS and ICAF anodes and control units/g, 'MGPS anodes and control unit').replace(/MGPS and ICAF control units and/g, 'MGPS control unit and').replace(/the MGPS and ICAF (?=“)/g, 'the MGPS '); return x === v || on[0] === 'MGPS' ? x : toICAF(x); };
+    Object.keys(job.text || {}).forEach((k) => { if (typeof job.text[k] === 'string') job.text[k] = job.text[k].split('\n').map(f).join('\n'); });
+    return job;
+  }
+  const defaultFor = (s, job) => (isMixed(job) ? toBoth(s) : isICAF(job) ? toICAF(s) : s);
   /** Fixed wording in the name this report uses. */
   const nameText = (s, job) => (isICAF(job) ? toICAF(s) : String(s)).split(HOLD).join('');
   /** On a copy used to build a report: protect details that must print exactly as typed. */
   function holdPlates(job) {
-    if (!isICAF(job)) return job;
+    if (!afHas(job, 'ICAF')) return job;
     const h = (v) => (typeof v === 'string' ? v.replace(/M(?=GP)/g, 'M' + HOLD) : Array.isArray(v) ? v.map(h) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, h(x)])) : v);
     for (const k of ['iccpUnits', 'mgpsUnits']) (job[k] || []).forEach((u) => { u.fields = h(u.fields); u.hull = h(u.hull); u.anodes = h(u.anodes); });
     job.vessel = h(job.vessel); job.spares = h(job.spares); job.ancillary = h(job.ancillary);
@@ -363,18 +394,52 @@
     if (job.cover) for (const k of Object.keys(job.cover)) if (k !== 'systems') job.cover[k] = h(job.cover[k]);
     return job;
   }
-  /** Keep the report's own wording in step with the chosen name (written text, unit titles, photo titles and notes). */
+  /** Build one system's sections: for the length of fn the job holds that system's units, readings, text and photos only. */
+  function withSystem(job, name, fn) {
+    const idx = afUnits(job).map((u, i) => i).filter((i) => sysOf(job.mgpsUnits[i]) === name), T = job.text || {}, tests = job.tests || {};
+    const was = { units: job.mgpsUnits, mgps: tests.mgps, photos: job.photos, split: job.textSplit, text: { ...T } }, keys = [...new Set(Object.keys(T).map((k) => k.split('@')[0]).filter((k) => AF_TEXT.test(k)))];
+    const at = (k, i) => was.text[i ? `${k}@${i}` : k];
+    job.mgpsUnits = idx.map((i) => was.units[i]); tests.mgps = idx.map((i) => (was.mgps || [])[i]);
+    Object.keys(T).forEach((k) => { if (AF_TEXT.test(k.split('@')[0])) delete T[k]; });
+    keys.forEach((k) => idx.forEach((i, n) => { if (at(k, i) != null) T[n ? `${k}@${n}` : k] = at(k, i); }));
+    job.photos = (was.photos || []).filter((p) => !AF_SEC.test(p.section) || idx.includes(Math.min(p.unit || 0, was.units.length - 1))).map((p) => (AF_SEC.test(p.section) ? { ...p, unit: idx.indexOf(Math.min(p.unit || 0, was.units.length - 1)) } : p));
+    job.textSplit = { ...was.split, findingsMgps: true, mgpsDesc: true, mgpsInspection: true, mgpsTesting: true };
+    try { fn(); } finally {
+      job.mgpsUnits = was.units; tests.mgps = was.mgps; job.photos = was.photos; job.textSplit = was.split;
+      Object.keys(T).forEach((k) => delete T[k]); Object.assign(T, was.text);
+    }
+  }
+  /** Run fn once for the job, or once per system when the vessel has both; wrap(name, run) lets the caller reword what was written. */
+  function eachSystem(job, fn, wrap) {
+    if (!isMixed(job)) { fn(); return; }
+    afSystems(job).forEach((n) => wrap(n, () => withSystem(job, n, fn)));
+  }
+  const reword = (o, k, f) => { if (o && typeof o[k] === 'string') o[k] = f(o[k]); };
+  /** One unit's own words follow its system: title, inspection text, its text boxes and its photos. */
+  function nameUnit(job, i) {
+    const f = sysOf(job.mgpsUnits[i]) === 'ICAF' ? toICAF : toMGPS, T = job.text || {};
+    reword(job.mgpsUnits[i], 'title', f);
+    const m = ((job.tests || {}).mgps || [])[i]; Object.keys((m && m.insp) || {}).forEach((k) => reword(m.insp, k, f));
+    Object.keys(T).forEach((k) => { const [b2, n] = k.split('@'); if (AF_TEXT.test(b2) && (+n || 0) === i) reword(T, k, f); });
+    (job.photos || []).forEach((p) => { if (AF_SEC.test(p.section) && afUnitOf(job, p) === i) ['title', 'caption', 'noteDone'].forEach((k) => reword(p, k, f)); });
+  }
+  /** Keep the report's own wording in step with its systems. back: the vessel has just stopped being ICAF only. */
   function applySysName(job, back) {
     if (!job) return job;
-    if (!job.mgpsName && /(?<![A-Za-z])ICAF(?![A-Za-z])/i.test((job.cover || {}).systems || '')) job.mgpsName = 'ICAF';
+    const us = afUnits(job);
+    if (job.mgpsName === 'ICAF') us.forEach((u) => { u.sys = 'ICAF'; }); // chosen in version 4.5
+    delete job.mgpsName;
+    const cs = String((job.cover || {}).systems || '');
+    if (/(?<![A-Za-z])ICAF(?![A-Za-z])/.test(cs) && !/MGPS/.test(cs) && !us.some((u) => u.sys)) us.forEach((u) => { u.sys = 'ICAF'; });
+    if (us.some((u) => u.sys)) { const only = us.filter((u) => u.sys).every((u) => u.sys === 'ICAF') ? 'ICAF' : 'MGPS'; us.forEach((u) => { if (!u.sys) u.sys = only; }); }
+    if (isMixed(job)) { us.forEach((u, i) => { if (sysOf(u) === 'ICAF') nameUnit(job, i); }); return job; }
     if (!isICAF(job) && !back) return job;
-    const f = isICAF(job) ? toICAF : toMGPS, on = (o, k) => { if (o && typeof o[k] === 'string') o[k] = f(o[k]); };
-    Object.keys(job.text || {}).forEach((k) => on(job.text, k));
-    on(job.cover, 'systems'); on(job, 'subtitle');
-    (job.mgpsUnits || []).forEach((u) => on(u, 'title'));
-    (job.photos || []).forEach((p) => { on(p, 'title'); on(p, 'caption'); on(p, 'noteDone'); });
-    ((job.tests || {}).mgps || []).forEach((m) => Object.keys((m && m.insp) || {}).forEach((k) => on(m.insp, k)));
-    if (job.sv) { ['fault', 'testsNote', 'work'].forEach((k) => on(job.sv, k)); (job.sv.tests || []).forEach((r) => ['u', 't', 'r'].forEach((k) => on(r, k))); }
+    const f = isICAF(job) ? toICAF : toMGPS;
+    Object.keys(job.text || {}).forEach((k) => reword(job.text, k, f));
+    reword(job.cover, 'systems', f); reword(job, 'subtitle', f);
+    us.forEach((u, i) => nameUnit(job, i));
+    (job.photos || []).forEach((p) => ['title', 'caption', 'noteDone'].forEach((k) => reword(p, k, f)));
+    if (job.sv) { ['fault', 'testsNote', 'work'].forEach((k) => reword(job.sv, k, f)); (job.sv.tests || []).forEach((r) => ['u', 't', 'r'].forEach((k) => reword(r, k, f))); }
     return job;
   }
 
@@ -385,8 +450,8 @@
   const svTxt = (v) => String(v == null ? '' : v).trim();
   /** Units on this job, for the status table: [key, name]. */
   function svUnits(job) {
-    const inc = effInclude(job), many = (job.mgpsUnits || []).length > 1;
-    return [...(inc.iccp ? (job.iccpUnits || []).map((u, i) => ['iccp' + i, (job.iccpUnits.length > 1 ? iccpPos(job, i) + ' ' : '') + 'ICCP']) : []), ...(inc.mgps ? (job.mgpsUnits || []).map((u, i) => ['mgps' + i, many ? (u.title || 'MGPS unit ' + (i + 1)) : 'MGPS']) : [])];
+    const inc = effInclude(job);
+    return [...(inc.iccp ? (job.iccpUnits || []).map((u, i) => ['iccp' + i, (job.iccpUnits.length > 1 ? iccpPos(job, i) + ' ' : '') + 'ICCP']) : []), ...(inc.mgps ? afUnits(job).map((u, i) => ['mgps' + i, afName(job, i)]).filter((x, i) => afSystems(job).includes(sysOf(afUnits(job)[i]))) : [])];
   }
   /** What a service section holds, in one form used by the Word report, the PDF and the preview. Null when off or empty. */
   function svSection(job, k) {
@@ -417,7 +482,7 @@
   /** The "not applicable" line for auto, load or alarm, when ticked. */
   const naLine = (tt, k) => (tt && tt.na && tt.na[k] ? svTxt(tt.naText == null ? NA_TEXT : tt.naText) || NA_TEXT : '');
   function reportSections(job) {
-    const inc = effInclude(job), out = [], add = (key, label, ok = true) => { if (ok) out.push({ key, label }); };
+    const inc = effInclude(job), af = isMixed(job) ? listWords(afSystems(job)) : 'MGPS', out = [], add = (key, label, ok = true) => { if (ok) out.push({ key, label }); };
     add('purpose', 'Purpose of Attendance');
     const iccpUnits = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
     if (job.type === 'DD') {
@@ -425,16 +490,16 @@
       add('iccpDesc', 'ICCP System Description', inc.iccp);
       add('dockBottom', 'Dock Bottom Inspection', inc.iccp); add('replacement', 'Hull Equipment Replacement', inc.iccp);
       add('cofferdams', job.cofferdamTitle || 'Cofferdams', inc.iccp); add('undocking', 'ICCP Undocking Tests', inc.iccp);
-      add('mgpsDesc', 'MGPS System Description', inc.mgps);
+      add('mgpsDesc', af + ' System Description', inc.mgps);
     } else {
       add('iccpDesc', 'ICCP System Description', inc.iccp);
-      add('mgpsDesc', 'MGPS System Description', inc.mgps);
+      add('mgpsDesc', af + ' System Description', inc.mgps);
       if (svOn(job, 'fault')) add('svFault', 'Reported Fault');
       add('findings', 'Findings on Arrival');
       if (svOn(job, 'tests')) add('svTests', 'Fault Finding');
       if (inc.iccp) iccpUnits.forEach((u, ui) => add('iccpTesting@' + ui, 'ICCP System Testing' + (iccpUnits.length > 1 ? ' \u2013 ' + iccpPos(job, ui) : '')));
     }
-    add('mgpsInspection', 'MGPS Inspection', inc.mgps); add('mgpsTesting', 'MGPS Output Tests', inc.mgps);
+    add('mgpsInspection', af + ' Inspection', inc.mgps); add('mgpsTesting', af + ' Output Tests', inc.mgps);
     if (job.type !== 'DD') add('cellPlot', 'Cell Plot', inc.iccp);
     if (svOn(job, 'work')) add('svWork', 'Work Carried Out');
     add('spares', 'Spares Used'); if (svOn(job, 'work')) add('svNeed', 'Parts Required');
@@ -452,6 +517,7 @@
   }
 
   function isSplit(job, key) {
+    if (isMixed(job) && AF_TEXT.test(key)) return true; // MGPS and ICAF never share a box
     const o = job.textSplit || {};
     return key in o ? !!o[key] : !/^findings/.test(key);
   }
@@ -607,7 +673,8 @@
     }
     if (inc.mgps && sectionOn(job, 'mgpsTesting')) (T.mgps || []).forEach((m, mi) => {
       if (!m || mi >= (job.mgpsUnits || []).length) return;
-      const nm = (job.mgpsUnits || []).length > 1 ? `MGPS unit ${mi + 1}` : 'MGPS';
+      if (isMixed(job) && !afSystems(job).includes(sysOf(afUnits(job)[mi]))) return;
+      const nm = afName(job, mi);
       const rs = (m.anodes || []).map((r) => [r.n, parseReading(r.disp).num, parseReading(r.meas).num]).filter((r) => r[1] != null && r[2] != null), bad = rs.filter((r) => Math.abs(r[1] - r[2]) > 0.5);
       if (rs.length && !bad.length) con.push(`The displayed and measured currents agree on all ${nm} anodes tested.`);
       bad.forEach((r) => { con.push(`${nm} anode ${r[0]} displayed ${r[1]} A but measured ${r[2]} A.`); rec.push(`Investigate the output of ${nm} anode ${r[0]}, where the displayed and measured currents do not agree.`); });
@@ -673,7 +740,8 @@
     // Same serial on ICCP and MGPS
     const serialOf = (units) => (units || []).map((u) => ((u.fields || []).find((f) => /serial/i.test(f[0])) || [])[1]).filter(Boolean).map((s) => s.trim().toUpperCase());
     const iS = serialOf(job.iccpUnits), mS = serialOf(job.mgpsUnits);
-    if (job.include?.mgps && !mgpsGiven(job)) out.push({ level: 'info', where: 'Systems', msg: 'No MGPS system description given, so MGPS is left out of the report (description, inspection, output tests and the MGPS findings). Fill in the MGPS unit details to include it.', go: { step: 'systems', sel: '[data-b^="mgpsUnits.0.fields"]' } });
+    ticked(job).filter((n) => !afSystems(job).includes(n)).forEach((n) => { const at = Math.max(0, afUnits(job).findIndex((u) => sysOf(u) === n));
+      out.push({ level: 'info', where: 'Systems', msg: `No ${n} system description given, so ${n} is left out of the report (description, inspection, output tests and the ${n} findings). Fill in the ${n} unit details to include it.`, go: { step: 'systems', sel: `[data-b^="mgpsUnits.${at}.fields"]` } }); });
     if (job.include?.iccp && job.include?.mgps) for (const s of iS) if (mS.includes(s)) out.push({ level: 'warn', where: 'Systems', msg: `Same serial number "${s}" on ICCP and MGPS units ${NDASH} check (copied template?)`, go: { step: 'systems', sel: '[data-b^="mgpsUnits.0.fields"]' } });
 
     // Days billed vs attendance dates
@@ -786,7 +854,7 @@
 
   g.ReportCore = {
     MONTHS, NDASH, MINUS, CHECKLIST, CELL_LEVELS,
-    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, isICAF, nameText, holdPlates, applySysName, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, loadPct, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
+    formatDateRange, daysInclusive, monthYear, parseISO, tidyUnits, tidyRating, tidyDate, tidyField, unitFields, isSplit, goTo, coverSystems, pendingChecks, sectionOn, AF, sysOf, isICAF, isMixed, afHas, afSystems, afPhotoOn, afName, ticked, jobSystems, isAutoSys, sysWords, described, defaultFor, soleSystem, toICAF, toMGPS, toBoth, nameUnit, eachSystem, nameText, holdPlates, applySysName, SV_PARTS, isService, svOn, svUnits, svSection, autoSets, naLine, loadPct, NA_TEXT, mgpsGiven, MANUAL_NA, manualNA, effInclude, reportSections, photoSectionKey, manualChartSVG, vesselPlotSVG, MGPS_INSP, migrate, iccpPos, iccpLabel, descTitle, orderPhotos, cropTo,
     parseReading, withUnit, resistanceText, classifyPotential,
     earthProblem, insulationProblem, isEarthRow, validate, suggest, lintText,
   };

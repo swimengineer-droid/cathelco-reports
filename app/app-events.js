@@ -95,26 +95,24 @@
     if (el.dataset.b && el.dataset.b.startsWith('tests.cellPlot.')) setTimeout(() => {
       const g2 = ReportCore.vesselPlotSVG(S.job.tests.cellPlot); document.querySelectorAll('.vplot').forEach((d) => { if (g2) d.innerHTML = g2.svg; });
     }, 50);
+    if (el.dataset.sys) { setSystem(el.dataset.sys, el.checked); return; }
     if (el.dataset.bc) {
+      const coverWas = S.job.cover.systems;
       setP(S.job, el.dataset.bc, el.checked);
       const inc = S.job.include;
-      if (['ICCP and MGPS', 'ICCP', 'MGPS', ''].includes(String(S.job.cover.systems || '').replace('ICAF', 'MGPS'))) S.job.cover.systems = inc.iccp && inc.mgps ? 'ICCP and MGPS' : inc.iccp ? 'ICCP' : inc.mgps ? 'MGPS' : '';
-      if (/^include\./.test(el.dataset.bc)) freshDefaults(S.job);
+      if (/^include\./.test(el.dataset.bc)) followSystems(S.job, coverWas);
       save(); render(); return;
     }
     if (el.dataset.prop != null) { S.signoffProposals[+el.dataset.prop].on = el.checked; return; }
     const act = el.dataset.actChange;
     if (!act) return;
-    if (act === 'mgpsname') { S.job.mgpsName = el.value; freshDefaults(S.job); ReportCore.applySysName(S.job, true); save(); render(); A.toast(el.value === 'ICAF' ? 'The report now says ICAF' : 'The report now says MGPS'); return; }
     if (act === 'setvisit') {
       const v = D.VISITS.find((x) => x.key === el.value); if (!v) return;
       const j = S.job, oldVisit = D.VISITS.find((x) => x.key === (j.visit || j.type));
       // Purpose and attendance type follow the visit unless you've already changed them
-      const oldPurpose = ReportCore.nameText(D.defaultText(j.type, j.include, oldVisit && oldVisit.key).purpose, j);
-      if (!j.text.purpose || j.text.purpose.trim() === oldPurpose.trim()) j.text.purpose = D.defaultText(v.type, j.include, v.key).purpose;
       if (!oldVisit || j.cover.attendanceType === oldVisit.attendance || j.cover.attendanceType === (D.JOB_TYPES[j.type] || {}).attendance) j.cover.attendanceType = v.attendance;
       if (v.type !== j.type) { ACT.settype({ dataset: { type: v.type } }); if (S.job.type !== v.type) { el.value = j.visit || j.type; return; } }
-      S.job.visit = v.key; save(); render(); return;
+      S.job.visit = v.key; if (!S.job.text.purpose) S.job.text.purpose = RC.defaultFor(D.defaultText(v.type, S.job.include, v.key).purpose, S.job); freshDefaults(S.job); save(); render(); return;
     }
     const t = ST.curTests();
     if (act === 'moveunit') { S.job.photos[+el.dataset.i].unit = +el.value; ST.normaliseOrder(S.job); }
@@ -147,12 +145,30 @@
   /** Ready-made wording you haven't changed follows the systems and visit now chosen. Anything edited or cleared is left alone. */
   function freshDefaults(j) {
     const now = D.defaultText(j.type, j.include, j.visit || j.type), sets = [];
-    for (const v of new Set([j.visit || j.type, j.type])) for (const iccp of [true, false]) for (const mgps of [true, false]) sets.push(D.defaultText(j.type, { iccp, mgps }, v));
-    const plain = (x) => ReportCore.nameText(String(x || ''), { mgpsName: 'ICAF' }).trim();
+    for (const [t, v] of [...D.VISITS.map((x) => [x.type, x.key]), [j.type, j.type]]) for (const iccp of [true, false]) for (const mgps of [true, false]) sets.push(D.defaultText(t, { iccp, mgps }, v));
     for (const k of Object.keys(now)) {
-      const cur = plain(j.text[k]); if (!cur || typeof now[k] !== 'string') continue;
-      if (cur !== plain(now[k]) && sets.some((d) => plain(d[k]) === cur)) j.text[k] = now[k];
+      const cur = String(j.text[k] || '').trim(); if (!cur || typeof now[k] !== 'string') continue;
+      if (sets.some((d) => typeof d[k] === 'string' && [d[k], RC.toICAF(d[k]), RC.toBoth(d[k])].some((x) => x.trim() === cur))) j.text[k] = RC.defaultFor(now[k], j);
     }
+  }
+  function followSystems(j, coverWas) { if (!coverWas || RC.isAutoSys(coverWas)) j.cover.systems = RC.jobSystems(j); freshDefaults(j); }
+  /** Tick or untick MGPS or ICAF. Each keeps its own units; swapping one for the other keeps what was filled in. */
+  function setSystem(name, on) {
+    const j = S.job, snap = JSON.stringify(j), other = name === 'ICAF' ? 'MGPS' : 'ICAF', us = (j.mgpsUnits = j.mgpsUnits || []), coverWas = j.cover.systems, onlyICAF = RC.isICAF(j);
+    us.forEach((u) => { u.sys = RC.sysOf(u); });
+    const used = (n) => us.some((u, i) => u.sys === n && (RC.described(j, i) || (j.photos || []).some((p) => ST.unitKind(p.section) === 'mgpsUnits' && Math.min(p.unit || 0, us.length - 1) === i) || Object.values((((j.tests.mgps || [])[i]) || {}).insp || {}).some((x) => String(x || '').trim())));
+    const drop = (n) => { for (let i = us.length - 1; i >= 0; i--) if (us[i].sys === n) ACT.delrow({ dataset: { p: 'mgpsUnits', i } }); };
+    let msg = '';
+    if (on && !j.include.mgps) { j.include.mgps = true; us.forEach((u) => { u.sys = name; }); if (!us.length) ACT.addunit({ dataset: { p: 'mgpsUnits', label: name } }); }
+    else if (on) { if (!RC.afHas(j, name)) ACT.addunit({ dataset: { p: 'mgpsUnits', label: name } }); }
+    else if (!RC.afHas(j, other)) j.include.mgps = false;
+    else if (used(name) && !used(other)) { drop(other); us.forEach((u) => { u.sys = other; }); msg = `Details filled in for ${name} are now under ${other}`; }
+    else { if (used(name)) msg = `${name} units removed`; drop(name); }
+    us.forEach((u, i) => RC.nameUnit(j, i));
+    const n = {}; us.forEach((u) => { n[u.sys] = (n[u.sys] || 0) + 1; if (/^(MGPS|ICAF) UNIT \d+$/i.test(u.title || '')) u.title = `${u.sys} UNIT ${n[u.sys]}`; });
+    if (onlyICAF && !RC.afHas(j, 'ICAF')) RC.applySysName(j, true);
+    followSystems(j, coverWas); S.testTab = null; save(); render();
+    if (msg) window.__clear.undoToast(msg, snap);
   }
 
   // ---------- header ----------
@@ -291,9 +307,12 @@
     async loadvessel(b) {
       const v = await Store.get('vessels', b.dataset.key); const j = S.job;
       const keys = ['iccpUnits', 'hullEquipment', 'ancillary', 'mgpsUnits', 'mgpsAnodes'];
+      const before = j.mgpsUnits;
       for (const k of keys) j[k] = JSON.parse(JSON.stringify(v[k] || []));
       j.include = { ...(v.include || j.include) };
-      if (v.mgpsName && v.mgpsName !== j.mgpsName) { j.mgpsName = v.mgpsName; ReportCore.applySysName(j, true); }
+      const wasICAF = RC.isICAF({ mgpsUnits: before });
+      if (v.mgpsName) j.mgpsName = v.mgpsName; // records saved by version 4.5
+      RC.applySysName(j, wasICAF); followSystems(j, j.cover.systems);
       ReportCore.migrate(j);
       const un = copiedPaths(j);
       if (!j.vessel.imo && v.imo) { j.vessel.imo = v.imo; un.push('vessel.imo'); }
@@ -369,7 +388,8 @@
     addunit(b) {
       const a = getP(S.job, b.dataset.p);
       const iccp = b.dataset.label === 'ICCP';
-      a.push({ title: `${b.dataset.label} UNIT ${a.length + 1}`, fields: iccp ? [['Manufacturer', Brand.get().maker], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']], ...(iccp ? { hull: D.newHull() } : { anodes: D.newAnodes() }) });
+      const sys = iccp ? null : b.dataset.label; if (sys) a.forEach((u) => { u.sys = RC.sysOf(u); });
+      a.push({ title: `${b.dataset.label} UNIT ${(sys ? a.filter((u) => u.sys === sys) : a).length + 1}`, ...(sys ? { sys } : {}), fields: iccp ? [['Manufacturer', Brand.get().maker], ['Panel location', ''], ['Serial no.', ''], ['Dated', ''], ['Input', ''], ['Output', '']] : [['Panel location', ''], ['Input', ''], ['Output', ''], ['Panel type', ''], ['Serial no.', ''], ['Dated', '']], ...(iccp ? { hull: D.newHull() } : { anodes: D.newAnodes() }) });
       save(); render();
     },
     testtab(b) { S.testTab = b.dataset.tab; render(); },
@@ -589,7 +609,7 @@
     const j = S.job; if (j.military) return;
     const key = A.vesselKey(j.vessel); if (!key) return;
     const old = (await Store.get('vessels', key)) || {};
-    await Store.put('vessels', { ...old, key, name: j.vessel.name.trim().toUpperCase(), imo: String(j.vessel.imo || '').trim(), customer: j.cover.customer, systems: j.cover.systems, mgpsName: j.mgpsName, include: j.include, iccpUnits: j.iccpUnits, hullEquipment: j.hullEquipment, ancillary: j.ancillary, mgpsUnits: j.mgpsUnits, mgpsAnodes: j.mgpsAnodes, vesselPhotoId: j.vesselPhotoId || old.vesselPhotoId || null, updated: new Date().toISOString(), lastJob: j.id });
+    await Store.put('vessels', { ...old, key, name: j.vessel.name.trim().toUpperCase(), imo: String(j.vessel.imo || '').trim(), customer: j.cover.customer, systems: j.cover.systems, mgpsName: undefined, include: j.include, iccpUnits: j.iccpUnits, hullEquipment: j.hullEquipment, ancillary: j.ancillary, mgpsUnits: j.mgpsUnits, mgpsAnodes: j.mgpsAnodes, vesselPhotoId: j.vesselPhotoId || old.vesselPhotoId || null, updated: new Date().toISOString(), lastJob: j.id });
   }
   function download(blob, name) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();

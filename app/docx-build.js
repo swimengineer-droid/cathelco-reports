@@ -159,6 +159,8 @@
   function build(job0, images) {
     const R = RC();
     const job = R.holdPlates(R.applySysName(R.migrate(JSON.parse(JSON.stringify(job0)))));
+    R.soleSystem(job);
+    job.photos = (job.photos || []).filter((p) => R.afPhotoOn(job, p));
     const ON = (k) => R.sectionOn(job, k); // sections unticked on the Create report page are left out
     // Purpose, Findings and the System Descriptions each get pages of their own: new page before them and before whatever follows.
     const SOLO = /^(Purpose of Attendance|Findings on Arrival|ICCP: System Description|MGPS: System Description)$/;
@@ -240,7 +242,7 @@
     // ---------- Cover ----------
     const cov = job.cover || {};
     const typeTitle = { DD: 'DRY DOCK ATTENDANCE', RCV: 'RECOMMISSIONING VISIT', INS: 'SERVICE ATTENDANCE' }[job.type] || 'SERVICE ATTENDANCE';
-    const sysTitle = inc.iccp && inc.mgps ? 'ICCP AND MGPS' : inc.iccp ? 'ICCP' : 'MGPS';
+    const sysTitle = R.sysWords(inc.iccp, inc.mgps ? R.afSystems(job) : []).toUpperCase() || 'MGPS';
     const att = String(cov.attendanceType || '').trim();
     const subtitle = (job.subtitle || (job.type === 'INS' ? `SERVICE ATTENDANCE  ·  ${sysTitle} ${att && !/^service/i.test(att) ? att : 'INSPECTION'}` : `${typeTitle}  ·  ${sysTitle}`)).toUpperCase();
     out.push(para(run('SERVICE REPORT', { b: true, color: C.navy, sz: 48 }), { after: 0, before: 0 }));
@@ -292,6 +294,8 @@
       if (anc.length) out.push(dataTable('ANCILLARY EQUIPMENT', ['Qty', 'Ancillary equipment'], anc, [1400, 7627]));
       if (!split) { out.push(blocks(TX('iccpDesc', 0))); out.push(noteU('iccpDesc', 0)); }
     };
+    /** MGPS and ICAF each get their own sections when the vessel has both. */
+    const perSys = (fn) => R.eachSystem(job, fn, (name, run) => { const n = out.length; run(); if (name === 'ICAF') for (let i = n; i < out.length; i++) out[i] = R.toICAF(out[i]); });
     const mgpsDesc = (pb) => {
       if (!inc.mgps || !ON('mgpsDesc')) return;
       out.push(h1('MGPS: System Description', pb));
@@ -308,8 +312,9 @@
       out.push(blocks(t.findings));
       for (const [on, kind, key, lab] of [[inc.iccp, 'iccpUnits', 'findingsIccp', 'ICCP'], [inc.mgps, 'mgpsUnits', 'findingsMgps', 'MGPS']]) {
         if (!on) continue;
-        if (!isMulti(kind) || !SPL(key)) { if (TX(key, 0)) { out.push(h2(lab)); out.push(blocks(TX(key, 0))); } continue; }
-        job[kind].forEach((u, ui) => { if (String(TX(key, ui)).trim()) { out.push(h2(uTitle(kind, ui))); out.push(blocks(TX(key, ui))); } });
+        const one = () => { if (!isMulti(kind) || !SPL(key)) { if (TX(key, 0)) { out.push(h2(lab)); out.push(blocks(TX(key, 0))); } return; }
+        job[kind].forEach((u, ui) => { if (String(TX(key, ui)).trim()) { out.push(h2(uTitle(kind, ui))); out.push(blocks(TX(key, ui))); } }); };
+        if (kind === 'mgpsUnits') perSys(one); else one();
       }
       if (t.findingsOther) out.push(blocks(t.findingsOther));
     };
@@ -429,9 +434,8 @@
           if (!SPL('undocking')) out.push(blocks(TX('undocking', 0)));
         }
       }
-      mgpsDesc(true);
-      mgpsInspection(true);
-      mgpsTesting(true);
+      perSys(() => mgpsDesc(true));
+      perSys(() => { mgpsInspection(true); mgpsTesting(true); });
       spares();
       closing(false);
       const add = photosIn('additional');
@@ -440,7 +444,7 @@
       // RCV / Inspection
       if (ON('purpose')) { out.push(h1('Purpose of Attendance', true)); out.push(blocks(t.purpose)); }
       iccpDesc(false);
-      mgpsDesc(true);
+      perSys(() => mgpsDesc(true));
       svc('fault', 'Reported Fault', 'svFault', true);
       findings();
       svc('tests', 'Fault Finding', 'svTests');
@@ -526,8 +530,7 @@
           if (nz(TU('cofferdams'))) { out.push(h2(job.cofferdamTitle || 'Cofferdams')); out.push(blocks(TU('cofferdams'))); }
         });
       }
-      mgpsInspection(false);
-      mgpsTesting(false);
+      perSys(() => { mgpsInspection(false); mgpsTesting(false); });
       const cp = tests.cellPlot;
       if (inc.iccp && ON('cellPlot') && cp && (cp.rows || []).some((r) => r.pOff || r.pOn || r.sOff || r.sOn)) {
         const el = cp.electrode || 'Zinc';
@@ -594,7 +597,7 @@
     const R = RC();
     const v = ((job.vessel || {}).name || 'VESSEL').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim().replace(/[\s-]+/g, '_');
     const inc = R.effInclude(job);
-    const sys = [inc.iccp && 'ICCP', inc.mgps && (R.isICAF(job) ? 'ICAF' : 'MGPS')].filter(Boolean).join('_');
+    const sys = [inc.iccp && 'ICCP', ...(inc.mgps ? R.afSystems(job) : [])].filter(Boolean).join('_');
     const d = R.parseISO(job.dateStart);
     const when = d ? `${R.MONTHS[d.getUTCMonth()].slice(0, 3)} ${String(d.getUTCFullYear()).slice(2)}` : '';
     return `${[v, sys, attendanceCode(job)].filter(Boolean).join('_')}- Service report ${when}`.trim();

@@ -80,6 +80,8 @@
   function html(job0, urls) {
     const R = g.ReportCore;
     const job = R.holdPlates(R.applySysName(R.migrate(JSON.parse(JSON.stringify(job0)))));
+    R.soleSystem(job);
+    job.photos = (job.photos || []).filter((p) => R.afPhotoOn(job, p));
     const ON = (k) => R.sectionOn(job, k); // sections unticked on the Create report page are left out
     const SEC_ORDER = ((g.AppData && g.AppData.PHOTO_SECTIONS && g.AppData.PHOTO_SECTIONS[job.type]) || []).map((x) => x.key);
     job.photos = R.orderPhotos(job, job.photos || [], SEC_ORDER);
@@ -120,7 +122,7 @@
     let brk = false;
     const h1 = (s, pb, join) => { const solo = SOLO.test(s); const b = !join && (!!pb || brk || solo); brk = solo; return `<h1 class="${b ? 'pb' : ''}">${esc(s)}</h1>`; };
     const typeTitle = { DD: 'DRY DOCK ATTENDANCE', RCV: 'RECOMMISSIONING VISIT', INS: 'SERVICE ATTENDANCE' }[job.type];
-    const sysTitle = inc.iccp && inc.mgps ? 'ICCP AND MGPS' : inc.iccp ? 'ICCP' : 'MGPS';
+    const sysTitle = R.sysWords(inc.iccp, inc.mgps ? R.afSystems(job) : []).toUpperCase() || 'MGPS';
     const att = String(cov.attendanceType || '').trim();
     const subtitle = job.subtitle || (job.type === 'INS' ? `SERVICE ATTENDANCE  ·  ${sysTitle} ${att && !/^service/i.test(att) ? att : 'INSPECTION'}` : `${typeTitle}  ·  ${sysTitle}`);
     o += `<p class="title">SERVICE REPORT</p><p class="sub">${esc(subtitle.toUpperCase())}</p>`;
@@ -146,6 +148,8 @@
       const split = descUnits('iccpUnits', 'iccpDesc', 'iccp_unit', (u) => { const he = (u.hull || []).filter((r) => r[0]); return he.length ? dt('HULL EQUIPMENT', ['Anode / electrode no.', 'Equipment type', 'Size / material'], he.map((r) => r.map((c) => R.tidyUnits(c)))) : ''; }, intro);
       const an = (job.ancillary || []).filter((r) => r[1]); if (an.length) o += dt('ANCILLARY EQUIPMENT', ['Qty', 'Ancillary equipment'], an);
       if (!split) o += blocks(TX('iccpDesc', 0)) + noteU('iccpDesc', 0); };
+    /** MGPS and ICAF each get their own sections when the vessel has both. */
+    const perSys = (fn) => R.eachSystem(job, fn, (name, run) => { const n = o.length; run(); if (name === 'ICAF') o = o.slice(0, n) + R.toICAF(o.slice(n)); });
     const mgpsDesc = () => { if (!inc.mgps || !ON('mgpsDesc')) return;
       const intro = h1('MGPS: System Description', true) + '<p>The MGPS comprises the following equipment:</p>';
       const split = descUnits('mgpsUnits', 'mgpsDesc', 'mgps_unit', (u) => { const an = (u.anodes || []).filter((r) => r[0]); return an.length ? dt('MGPS ANODES', ['Anode no.', 'Equipment type'], an.map((r) => r.map((c) => R.tidyUnits(c)))) : ''; }, intro);
@@ -153,8 +157,9 @@
     const findings = () => { if (!ON('findings')) return; o += h1('Findings on Arrival', false, !!R.svSection(job, 'fault') && ON('svFault')) + blocks(t.findings);
       for (const [on, kind, key, lab] of [[inc.iccp, 'iccpUnits', 'findingsIccp', 'ICCP'], [inc.mgps, 'mgpsUnits', 'findingsMgps', 'MGPS']]) {
         if (!on) continue;
-        if (!isMulti(kind) || !SPL(key)) { if (TX(key, 0)) o += `<h2>${lab}</h2>` + blocks(TX(key, 0)); continue; }
-        job[kind].forEach((u, ui) => { if (String(TX(key, ui)).trim()) o += `<h2>${esc(uTitle(kind, ui))}</h2>` + blocks(TX(key, ui)); });
+        const one = () => { if (!isMulti(kind) || !SPL(key)) { if (TX(key, 0)) o += `<h2>${lab}</h2>` + blocks(TX(key, 0)); return; }
+        job[kind].forEach((u, ui) => { if (String(TX(key, ui)).trim()) o += `<h2>${esc(uTitle(kind, ui))}</h2>` + blocks(TX(key, ui)); }); };
+        if (kind === 'mgpsUnits') perSys(one); else one();
       }
       o += blocks(t.findingsOther); };
     /** Manual mode graph (same drawing as the Word report), scaled to the page width. */
@@ -247,13 +252,12 @@
           if (!SPL('undocking')) o += blocks(TX('undocking', 0));
         }
       }
-      mgpsDesc();
-      mgpsInspection(true);
-      mgpsTesting(true);
+      perSys(() => mgpsDesc());
+      perSys(() => { mgpsInspection(true); mgpsTesting(true); });
       spares(); closing(false);
       const add = ph('additional'); if (add.length && ON('additional')) o += h1('Additional Pictures', true) + add.map((p) => prow(p)).join('');
     } else {
-      iccpDesc(false); mgpsDesc(); svc('fault', 'Reported Fault', 'svFault', true); findings(); svc('tests', 'Fault Finding', 'svTests');
+      iccpDesc(false); perSys(() => mgpsDesc()); svc('fault', 'Reported Fault', 'svFault', true); findings(); svc('tests', 'Fault Finding', 'svTests');
       if (inc.iccp) {
         const nz = (v) => String(v == null ? '' : v).trim() !== '';
         const iccpList = (job.iccpUnits && job.iccpUnits.length) ? job.iccpUnits : [{}];
@@ -301,8 +305,7 @@
           if (nz(TU('cofferdams'))) o += `<h2>${esc(job.cofferdamTitle || 'Cofferdams')}</h2>` + blocks(TU('cofferdams'));
         });
       }
-      mgpsInspection(false);
-      mgpsTesting(false);
+      perSys(() => { mgpsInspection(false); mgpsTesting(false); });
       const cp = tests.cellPlot;
       if (inc.iccp && ON('cellPlot') && cp && (cp.rows || []).some((r) => r.pOff || r.pOn || r.sOff || r.sOn)) {
         const el = cp.electrode || 'Zinc', L = R.CELL_LEVELS[el] || R.CELL_LEVELS.Zinc;

@@ -114,7 +114,7 @@
       <button class="btn ghost sm" data-act="addfield" data-p="${base}.${ui}.fields">+ Add line</button>
       ${base === 'iccpUnits' ? `<h3 style="margin:12px 0 4px">Hull equipment – ${esc(u.title || 'unit ' + (ui + 1))}</h3>${gridEditor(`${base}.${ui}.hull`, ['Anode / electrode no.', 'Equipment type', 'Size / material'], 3, { lists: ['dl-hullno', 'dl-hulltype', 'dl-hullsize'] })}`
         : base === 'mgpsUnits' ? `<h3 style="margin:12px 0 4px">Anodes – ${esc(u.title || 'unit ' + (ui + 1))}</h3>${gridEditor(`${base}.${ui}.anodes`, ['Anode no.', 'Equipment type'], 2, { lists: ['dl-mgpsno', 'dl-mgpstype'] })}` : ''}</div>`).join('') +
-      `<button class="btn ghost sm" data-act="addunit" data-p="${base}" data-label="${label}">+ Add ${label} unit</button>`;
+      (base === 'mgpsUnits' ? RC.ticked(S.job) : [label]).map((n) => `<button class="btn ghost sm" data-act="addunit" data-p="${base}" data-label="${n}">+ Add ${n} unit</button>`).join(' ');
   }
   const opts = (id, xs) => `<datalist id="${id}">${xs.map((x) => `<option>${esc(x)}`).join('')}</datalist>`;
   /** Suggestions for each kind of field, so every drop-down fits the box it belongs to. */
@@ -165,8 +165,10 @@
     '⬇': svg('<path d="M12 4v11M8 11.5l4 3.5 4-3.5M5 19.5h14"/>'),
   };
   /** Swap an emoji that starts a button, link or heading for the drawn icon. Text you typed is never touched. */
-  /** On an ICAF job the labels say ICAF. Only the words on show: never what is typed in a box. */
-  const sysName = (h) => (S.view === 'job' && RC.isICAF(S.job) ? h.replace(/(<textarea[\s\S]*?<\/textarea>)|>([^<]+)(?=<)/g, (m, ta, t) => (ta ? m : '>' + RC.nameText(t, S.job))) : h);
+  /** Labels name the systems on the vessel. Only the words on show change: never what is typed in a box. */
+  const shown = (h, f) => h.replace(/(<textarea[\s\S]*?<\/textarea>)|>([^<]+)(?=<)/g, (m, ta, t) => (ta ? m : '>' + f(t)));
+  const asICAF = (h) => shown(h, RC.toICAF);
+  const sysName = (h) => (S.view !== 'job' || !S.job ? h : RC.isICAF(S.job) ? asICAF(h) : RC.isMixed(S.job) && S.step !== 'tests' ? shown(h, (t) => t.replace(/(?<!and )MGPS(?= (control unit|inspection|output tests|System Description|Inspection|Output Tests|units and anodes)\b(?! and ICAF))/g, 'MGPS and ICAF').replace(/^Findings – MGPS$/, 'Findings – MGPS and ICAF')) : h);
   const icons = (h) => sysName(aiName(h)).replace(/(<(?:button|a|h2|b)\b[^>]*>)\s*(📷|🖼|✨|🗑|🔎|📤|⬇)\uFE0F?\s*/gu, (m, tag, e) => tag + ICONS[e]);
 
   // ---------- navigation ----------
@@ -293,7 +295,7 @@
     const vf = j.vessel.imo ? `https://www.vesselfinder.com/vessels/details/${encodeURIComponent(j.vessel.imo)}` : `https://www.vesselfinder.com/vessels?name=${encodeURIComponent(j.vessel.name || '')}`;
     const cur = j.visit || j.type;
     return `<div class="card"><h2>Visit</h2><label class="f"><span>Kind of visit</span><select id="visitSel" data-act-change="setvisit">${D.VISITS.map((v) => `<option value="${v.key}" ${v.key === cur ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
-      <div class="systems-pick"><span>Systems on board</span><label class="tick"><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''}> ICCP</label><label class="tick"><input type="checkbox" data-bc="include.mgps" ${j.include.mgps ? 'checked' : ''}> MGPS</label>${j.include.mgps ? `<label class="sysname"><span>Call it</span><select data-act-change="mgpsname" aria-label="Name for this system"><option value="MGPS" ${RC.isICAF(j) ? '' : 'selected'}>MG&#80;S</option><option value="ICAF" ${RC.isICAF(j) ? 'selected' : ''}>ICAF (box coolers)</option></select></label>` : ''}</div>
+      <div class="systems-pick"><span>Systems on board</span><label class="tick"><input type="checkbox" data-bc="include.iccp" ${j.include.iccp ? 'checked' : ''}> ICCP</label>${RC.AF.map((n) => `<label class="tick"><input type="checkbox" data-sys="${n}" ${RC.ticked(j).includes(n) ? 'checked' : ''}> ${n[0]}&#${n.charCodeAt(1)};${n.slice(2)}</label>`).join('')}</div>
       ${mil() ? '' : '<label class="tick milrow"><input type="checkbox" id="milTick"><span><b>Navy or military vessel</b><small>Turns on military mode: no AI, and the report is stored only on this device.</small></span></label>'}</div>
       <div class="card"><h2>Vessel</h2><div class="row">${inp('vessel.name', { label: 'Vessel name', list: 'dl-vessels' })}${inp('vessel.imo', { label: 'IMO', mode: 'numeric' })}</div>
       <datalist id="dl-vessels">${(homeCache.vessels || []).map((v) => `<option value="${esc(v.name)}">`).join('')}</datalist>
@@ -333,5 +335,5 @@
   function openPicker(input) { input.value = ''; input.click(); }
   /** The button for choosing existing photos. attrs is what makes it work on its page. */
   const galBtns = (attrs) => `<button class="btn ghost" ${attrs}>🖼 Photos</button>`;
-  window.__app = { mil, openPicker, galBtns, aiOn, icons, S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
+  window.__app = { mil, openPicker, galBtns, asICAF, aiOn, icons, S, render, getP, setP, save, saveNow, toast, busy, openJob, refreshHome, loadThumbs, inp, uin, gridEditor, delBtn, problem, esc, vesselKey, vesselMatchHtml, settings, saveSettings, $ };
 })();
